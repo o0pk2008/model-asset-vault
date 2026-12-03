@@ -443,6 +443,13 @@ function toggleEditorTag(tag) {
   renderTagSuggest();
 }
 
+function timeCell(value) {
+  const text = String(value || "").trim();
+  if (!text) return "";
+  const [date, time] = text.split(/[ T]/);
+  return `<b>${escapeHtml(date)}</b>${time ? escapeHtml(time.slice(0, 5)) : ""}`;
+}
+
 function renderTable() {
   const tbody = $("#assetTableBody");
   const items = state.items;
@@ -491,11 +498,11 @@ function renderTable() {
           <td>
             ${
               item.glb_url
-                ? `<div class="file-pill"><span class="file-dot"></span><div><strong>${escapeHtml(item.glb_name || "model.glb")}</strong><br>${formatBytes(item.glb_size)}</div></div>${optBadge(item)}`
+                ? `<div class="file-pill"><span class="file-dot"></span><div><strong title="${escapeHtml(item.glb_name || "model.glb")}">${escapeHtml(item.glb_name || "model.glb")}</strong>${formatBytes(item.glb_size)}</div></div>${optBadge(item)}`
                 : `<span class="muted">${t("table.noModel")}</span>`
             }
           </td>
-          <td class="muted">${escapeHtml(item.updated_at || "")}</td>
+          <td class="time-cell">${timeCell(item.updated_at)}</td>
           <td>
             <div class="row-actions">
               <button class="action-btn view" type="button" data-action="view" data-id="${item.id}" title="${viewLabel}" aria-label="${viewLabel}">${ICONS.view}</button>
@@ -548,7 +555,7 @@ function renderCards() {
         .slice(0, 3);
       const viewer = item.glb_url
         ? `<model-viewer data-model-src="${escapeHtml(item.glb_opt_url || item.glb_url)}" alt="${escapeHtml(item.name)}" loading="lazy" camera-controls auto-rotate auto-rotate-delay="0" rotation-per-second="24deg" shadow-intensity="1" exposure="1" environment-image="/static/env/studio.hdr" interaction-prompt="none"></model-viewer>
-           <span class="card-badge">${t("card.autoRotate")}</span>`
+`
         : item.photo_url
           ? `<img src="${escapeHtml(item.photo_url)}" alt="${escapeHtml(previewLabel)}" title="${escapeHtml(t("table.clickZoom") + previewLabel)}" data-action="image" data-url="${escapeHtml(item.photo_url)}" data-label="${escapeHtml(previewLabel)}">`
           : `<div class="viewer-placeholder">${t("card.noModel")}</div>`;

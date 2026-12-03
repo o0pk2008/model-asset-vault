@@ -24,12 +24,12 @@
         </div>
       </div>
       <nav class="admin-nav" id="adminNav">
-        <button type="button" data-section="overview" class="active"><span>◈</span><span data-i18n="adm.nav.overview">概览</span></button>
-        <button type="button" data-section="users"><span>◉</span><span data-i18n="adm.nav.users">用户管理</span><span class="nav-badge" id="pendingBadge" hidden>0</span></button>
-        <button type="button" data-section="storage"><span>▣</span><span data-i18n="adm.nav.storage">存储设置</span></button>
-        <button type="button" data-section="terms"><span>文</span><span data-i18n="adm.nav.terms">术语翻译</span><span class="nav-badge" id="termsBadge" hidden>0</span></button>
-        <button type="button" data-section="system"><span>⚙</span><span data-i18n="adm.nav.system">系统设置</span></button>
-        <button type="button" data-section="logs"><span>☰</span><span data-i18n="adm.nav.logs">操作日志</span></button>
+        <button type="button" data-section="overview" class="active"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="3.5" width="7" height="9" rx="1.5"/><rect x="13.5" y="3.5" width="7" height="5" rx="1.5"/><rect x="13.5" y="11.5" width="7" height="9" rx="1.5"/><rect x="3.5" y="15.5" width="7" height="5" rx="1.5"/></svg><span data-i18n="adm.nav.overview">概览</span></button>
+        <button type="button" data-section="users"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><path d="M16 4.6a3.5 3.5 0 0 1 0 6.8M18 14a6.5 6.5 0 0 1 3.5 6"/></svg><span data-i18n="adm.nav.users">用户管理</span><span class="nav-badge" id="pendingBadge" hidden>0</span></button>
+        <button type="button" data-section="storage"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="12" cy="6" rx="8" ry="3"/><path d="M4 6v6c0 1.7 3.6 3 8 3s8-1.3 8-3V6"/><path d="M4 12v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6"/></svg><span data-i18n="adm.nav.storage">存储设置</span></button>
+        <button type="button" data-section="terms"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h9M8.5 4v2M6 6c.5 3.5 2.8 6 6 7.5M11 6c-.7 3.3-3 6.2-6.5 8"/><path d="m12.5 20 4-9 4 9M14 17h5"/></svg><span data-i18n="adm.nav.terms">术语翻译</span><span class="nav-badge" id="termsBadge" hidden>0</span></button>
+        <button type="button" data-section="system"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M4.6 4.6l2.1 2.1M17.3 17.3l2.1 2.1M2.5 12h3M18.5 12h3M4.6 19.4l2.1-2.1M17.3 6.7l2.1-2.1"/></svg><span data-i18n="adm.nav.system">系统设置</span></button>
+        <button type="button" data-section="logs"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6h12M8 12h12M8 18h12"/><circle cx="4" cy="6" r=".8"/><circle cx="4" cy="12" r=".8"/><circle cx="4" cy="18" r=".8"/></svg><span data-i18n="adm.nav.logs">操作日志</span></button>
       </nav>
       <div class="admin-side-foot">
         <a class="btn btn-secondary" href="/" data-i18n="adm.backToLibrary">返回资产库</a>
@@ -40,7 +40,7 @@
     <main class="admin-main">
       <header class="topbar">
         <div>
-          <p class="eyebrow">ADMIN CONSOLE</p>
+          
         </div>
         <div class="topbar-right">
           <div class="lang-switch" id="langSwitch" role="group" aria-label="Language">
@@ -74,7 +74,7 @@
         <p class="section-desc" data-i18n="adm.users.desc">所有账号默认只能查看和下载模型；“创建任务 / 编辑成果 / 删除任务”需要分别授权。管理员拥有全部权限。</p>
         <div class="admin-toolbar">
           <div class="search-box">
-            <span class="search-icon" aria-hidden="true">⌕</span>
+            <span class="search-icon"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/></svg></span>
             <input id="userSearch" type="search" data-i18n-placeholder="adm.users.search" autocomplete="off">
           </div>
           <select id="userStatusFilter">
@@ -84,7 +84,7 @@
             <option value="disabled" data-i18n="adm.status.disabled">已停用</option>
           </select>
           <span style="flex:1"></span>
-          <button class="btn btn-primary" id="newUserBtn" type="button"><span class="btn-icon">＋</span><span data-i18n="adm.users.new">新建用户</span></button>
+          <button class="btn btn-primary" id="newUserBtn" type="button"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span data-i18n="adm.users.new">新建用户</span></button>
         </div>
         <div class="table-wrap">
           <table class="admin-table">
@@ -182,7 +182,7 @@
         <p class="section-desc" data-i18n="adm.terms.desc">标签和分类只需用中文录入。在这里为每个词填写一次英文名称，切换到英文界面时全平台自动显示英文；未翻译的词仍显示中文。</p>
         <div class="admin-toolbar">
           <div class="search-box">
-            <span class="search-icon" aria-hidden="true">⌕</span>
+            <span class="search-icon"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/></svg></span>
             <input id="termSearch" type="search" data-i18n-placeholder="adm.terms.search" autocomplete="off">
           </div>
           <label class="term-filter"><input type="checkbox" id="termUntranslated"> <span data-i18n="adm.terms.onlyMissing">只看未翻译</span></label>
@@ -204,7 +204,7 @@
         <p class="section-desc" data-i18n="adm.logs.desc">记录登录、任务增删改、下载以及后台配置变更。</p>
         <div class="admin-toolbar">
           <div class="search-box">
-            <span class="search-icon" aria-hidden="true">⌕</span>
+            <span class="search-icon"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/></svg></span>
             <input id="logSearch" type="search" data-i18n-placeholder="adm.logs.search" autocomplete="off">
           </div>
           <select id="logAction">
@@ -232,7 +232,7 @@
   <div class="overlay" id="userModal" hidden>
     <section class="help-modal" role="dialog" aria-modal="true" aria-labelledby="userModalTitle">
       <div class="detail-header">
-        <div><p class="drawer-kicker">USER</p><h2 id="userModalTitle" data-i18n="adm.users.new">新建用户</h2></div>
+        <div><h2 id="userModalTitle" data-i18n="adm.users.new">新建用户</h2></div>
         <button class="icon-btn" type="button" data-close="userModal" aria-label="Close">×</button>
       </div>
       <form class="help-body form-grid" id="userForm">

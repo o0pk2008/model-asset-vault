@@ -34,7 +34,7 @@
           <button class="user-button" id="userButton" type="button" aria-haspopup="true" aria-expanded="false">
             <span class="user-avatar" id="userAvatar">U</span>
             <span class="user-text"><strong id="userName">—</strong><small id="userRole"></small></span>
-            <span class="user-caret" aria-hidden="true">▾</span>
+            <span class="user-caret"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="m7 10 5 5 5-5"/></svg></span>
           </button>
           <div class="user-menu" id="userMenu" hidden>
             <div class="user-menu-perms"><small data-i18n="perm.title">我的权限</small><span id="userPerms"></span></div>
@@ -49,20 +49,19 @@
     <main>
       <section class="hero">
         <div>
-          <p class="eyebrow" data-i18n="hero.eyebrow">ASSET LIBRARY</p>
           <h1 data-i18n="hero.title">模型资产库</h1>
           <p class="hero-desc" data-i18n="hero.desc">发起人粘贴参考照片创建条目，制作人查看照片后补充制作截图与 GLB，任务的每一步都清晰可见。</p>
         </div>
         <div class="hero-actions">
           <button class="btn btn-secondary" id="slideshowBtn" type="button" aria-haspopup="dialog">
-            <span class="btn-icon" aria-hidden="true">▷</span><span data-i18n="slideshow.title">模型幻灯片</span>
+            <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l10-6.5z"/></svg><span data-i18n="slideshow.title">模型幻灯片</span>
           </button>
           <button class="btn btn-secondary" id="refreshBtn" type="button">
-            <span class="btn-icon">↻</span><span data-i18n="common.refresh">刷新</span>
+            <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 0 0-14.3-4.9L4 8"/><path d="M4 4v4h4"/><path d="M4 13a8 8 0 0 0 14.3 4.9L20 16"/><path d="M20 20v-4h-4"/></svg><span data-i18n="common.refresh">刷新</span>
           </button>
           <button class="btn btn-secondary" id="trashBtn" type="button" aria-haspopup="dialog" data-i18n="trash.title" hidden>回收站</button>
           <button class="btn btn-primary" id="createBtn" type="button">
-            <span class="btn-icon">＋</span><span data-i18n="common.create">新增资产</span>
+            <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span data-i18n="common.create">新增资产</span>
           </button>
         </div>
       </section>
@@ -75,7 +74,7 @@
         <div class="method-tabs" id="methodTabs" role="tablist" aria-label="制作方式"></div>
         <div class="toolbar">
           <div class="search-box">
-            <span class="search-icon" aria-hidden="true">⌕</span>
+            <span class="search-icon"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/></svg></span>
             <input id="searchInput" type="search" data-i18n-placeholder="filter.search" placeholder="搜索名称、编号、标签或描述…" autocomplete="off">
           </div>
           <select id="categoryFilter" aria-label="Category filter"><option value="" data-i18n="filter.categoryAll">全部分类</option></select>
@@ -97,8 +96,8 @@
             <option value="size_desc" data-i18n="sort.size">文件最大</option>
           </select>
           <div class="view-switch" id="viewSwitch" role="group" aria-label="View mode">
-            <button type="button" data-view="table" class="active"><span aria-hidden="true">▦</span><span data-i18n="view.table">表格</span></button>
-            <button type="button" data-view="card"><span aria-hidden="true">▤</span><span data-i18n="view.card">卡片</span></button>
+            <button type="button" data-view="table" class="active"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="15" rx="2"/><path d="M3.5 9.5h17M3.5 14.5h17M9.5 9.5v10"/></svg><span data-i18n="view.table">表格</span></button>
+            <button type="button" data-view="card"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.5"/></svg><span data-i18n="view.card">卡片</span></button>
           </div>
           <button class="btn btn-text" id="resetFilterBtn" type="button" data-i18n="filter.reset">重置</button>
           <span class="result-count" id="resultCount">0 项</span>
@@ -128,7 +127,7 @@
                 <th data-i18n="table.category">分类 / 标签</th>
                 <th data-i18n="table.status">状态</th>
                 <th data-i18n="table.glb">GLB 文件</th>
-                <th data-i18n="table.updated">更新时间</th>
+                <th class="col-time" data-i18n="table.updated">更新时间</th>
                 <th class="col-actions" data-i18n="table.actions">操作</th>
               </tr>
             </thead>
@@ -155,7 +154,6 @@
     <aside class="drawer" role="dialog" aria-modal="true" aria-labelledby="editorTitle">
       <div class="drawer-header">
         <div>
-          <p class="drawer-kicker" data-i18n="editor.kicker">ASSET EDITOR</p>
           <h2 id="editorTitle">新增资产</h2>
           <div class="editor-mode-switch" id="editorModeSwitch" hidden>
             <button type="button" data-editor-mode="edit" data-i18n="editor.modeBasic">基础信息</button>
@@ -176,7 +174,6 @@
             <span data-i18n="editor.reference">发起人提供的参考照片</span>
           </div>
           <div class="completion-copy">
-            <p class="completion-kicker" data-i18n="editor.task">制作任务</p>
             <h3 id="completionReferenceName">—</h3>
             <div id="completionReferenceMeta"></div>
             <a id="completionOpenPhoto" href="#" target="_blank" rel="noreferrer" data-i18n="editor.viewLarge">查看大图 ↗</a>
@@ -294,7 +291,6 @@
     <section class="detail-modal" role="dialog" aria-modal="true" aria-labelledby="detailTitle">
       <div class="detail-header">
         <div>
-          <p class="drawer-kicker" data-i18n="detail.kicker">3D PREVIEW</p>
           <h2 id="detailTitle">模型预览</h2>
         </div>
         <button class="icon-btn" id="closeDetailBtn" type="button" aria-label="Close" data-i18n-aria="common.close">×</button>
@@ -333,7 +329,6 @@
     <section class="help-modal" role="dialog" aria-modal="true" aria-labelledby="helpTitle">
       <div class="detail-header">
         <div>
-          <p class="drawer-kicker" data-i18n="help.kicker">QUICK GUIDE</p>
           <h2 id="helpTitle" data-i18n="help.title">快捷说明</h2>
         </div>
         <button class="icon-btn" id="closeHelpBtn" type="button" aria-label="Close" data-i18n-aria="common.close">×</button>
@@ -358,7 +353,6 @@
     <section class="image-modal" role="dialog" aria-modal="true" aria-labelledby="imagePreviewTitle">
       <div class="detail-header">
         <div>
-          <p class="drawer-kicker" data-i18n="image.kicker">IMAGE PREVIEW</p>
           <h2 id="imagePreviewTitle">图片预览</h2>
         </div>
         <button class="icon-btn" id="closeImageBtn" type="button" aria-label="Close" data-i18n-aria="common.close">×</button>
@@ -377,7 +371,6 @@
     <section class="help-modal" role="dialog" aria-modal="true" aria-labelledby="accountTitle">
       <div class="detail-header">
         <div>
-          <p class="drawer-kicker">ACCOUNT</p>
           <h2 id="accountTitle" data-i18n="account.title">账号设置</h2>
         </div>
         <button class="icon-btn" id="closeAccountBtn" type="button" aria-label="Close" data-i18n-aria="common.close">×</button>
@@ -406,7 +399,6 @@
     <section class="optimizer" role="dialog" aria-modal="true" aria-labelledby="optTitle">
       <div class="optimizer-head">
         <div class="optimizer-title">
-          <p class="drawer-kicker">MESHPILOT</p>
           <h2><span data-i18n="opt.title">减面优化</span> · <span id="optAssetName"></span></h2>
           <small id="optOriginal"></small>
         </div>
@@ -432,7 +424,6 @@
     <section class="help-modal download-modal" role="dialog" aria-modal="true" aria-labelledby="downloadTitle">
       <div class="detail-header">
         <div>
-          <p class="drawer-kicker">DOWNLOAD</p>
           <h2 id="downloadTitle" data-i18n="dl.title">选择下载版本</h2>
         </div>
         <button class="icon-btn" id="downloadCloseBtn" type="button" aria-label="Close" data-i18n-aria="common.close">×</button>
