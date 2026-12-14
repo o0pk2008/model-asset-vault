@@ -10,6 +10,7 @@ from . import config, storage
 from .audit import log_action
 from .auth import ApiError, body, has_perm, login_required, permission_required
 from .db import IS_PG, get_db
+from .projects import default_project_id, require_project
 
 bp = Blueprint("assets", __name__, url_prefix="/api")
 
@@ -129,6 +130,14 @@ def resolve_file(cfg: dict, field: str, value, existing: dict | None) -> tuple[s
 
 # ------------------------------------------------------------------ list / read
 
+def project_filter() -> tuple[str, list]:
+    """SQL condition for ?project=<id>; without it, assets of every project match."""
+    value = (request.args.get("project") or "").strip()
+    if not value:
+        return "", []
+    return " AND project_id = ?", [require_project(value)["id"]]
+
+
 def asset_list_filters(*, models_only: bool = False) -> tuple[str, list, str]:
     db = get_db()
     query = (request.args.get("query") or "").strip().lower()
@@ -138,8 +147,8 @@ def asset_list_filters(*, models_only: bool = False) -> tuple[str, list, str]:
     mine = request.args.get("mine") == "1"
     method = (request.args.get("method") or "").strip()
 
-    clauses = ["deleted_at IS NULL"]
-    params: list = []
+    project_sql, params = project_filter()
+    clauses = [f"deleted_at IS NULL{project_sql}"]
     if query:
         like = f"%{query}%"
         search_sql = (
@@ -215,21 +224,25 @@ def list_assets():
         f"SELECT * FROM assets{where_sql} ORDER BY {order_sql} LIMIT {page_size} OFFSET {(page - 1) * page_size}",
         params,
     )
+    project_sql, project_params = project_filter()
+    live = f"deleted_at IS NULL{project_sql}"
     summary = db.one(
         "SELECT COUNT(*) AS total, "
         "SUM(CASE WHEN glb_key IS NOT NULL AND glb_key != '' THEN 1 ELSE 0 END) AS completed, "
         "COALESCE(SUM(glb_size), 0) AS total_size, "
         "SUM(CASE WHEN method = 'ai' THEN 1 ELSE 0 END) AS method_ai, "
         "SUM(CASE WHEN method = 'manual' THEN 1 ELSE 0 END) AS method_manual, "
-        "SUM(CASE WHEN method = 'hybrid' THEN 1 ELSE 0 END) AS method_hybrid FROM assets WHERE deleted_at IS NULL"
+        "SUM(CASE WHEN method = 'hybrid' THEN 1 ELSE 0 END) AS method_hybrid "
+        f"FROM assets WHERE {live}",
+        project_params,
     ) or {}
     categories = [
         row["category"]
-        for row in db.all("SELECT DISTINCT category FROM assets WHERE deleted_at IS NULL AND category != '' ORDER BY category")
+        for row in db.all(f"SELECT DISTINCT category FROM assets WHERE {live} AND category != '' ORDER BY category", project_params)
     ]
-    last_row = db.one("SELECT name, code, category FROM assets WHERE deleted_at IS NULL ORDER BY id DESC LIMIT 1")
+    last_row = db.one(f"SELECT name, code, category FROM assets WHERE {live} ORDER BY id DESC LIMIT 1", project_params)
     tag_counts: Counter = Counter()
-    for tag_row in db.all("SELECT tags FROM assets WHERE deleted_at IS NULL AND tags != ''"):
+    for tag_row in db.all(f"SELECT tags FROM assets WHERE {live} AND tags != ''", project_params):
         seen = {tag.strip() for tag in re.split(r"[,，]", tag_row["tags"] or "") if tag.strip()}
         tag_counts.update(seen)
     popular_tags = [{"tag": tag, "count": count} for tag, count in tag_counts.most_common(POPULAR_TAG_LIMIT)]
@@ -336,6 +349,7 @@ def create_asset():
     if not name:
         raise ApiError("请填写模型名称")
 
+    project = require_project(data.get("project_id") or default_project_id(), lock=True)
     files = {}
     for field in FILE_FIELDS:
         value = data.get(field)
@@ -350,8 +364,8 @@ def create_asset():
             name, code, category, status, tags, description, creator, maker,
             photo_key, photo_name, screenshot_key, screenshot_name,
             glb_key, glb_name, glb_size, method, ai_tool, created_by, updated_by,
-            created_at, updated_at, completed_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            created_at, updated_at, completed_at, project_id
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """,
         (
             name,
@@ -376,6 +390,7 @@ def create_asset():
             now,
             now,
             now if glb_key else None,
+            project["id"],
         ),
     )
     log_action("asset.create", f"asset:{asset_id}", name)
@@ -469,18 +484,13 @@ def update_asset(asset_id: int, trashed: bool = False):
         clear_optimized(asset_id)
     updated = get_asset(asset_id, trashed=trashed)
     get_db().commit()
-    storage.delete_objects(cfg, old_keys)
+    storage.delete_unreferenced(get_db(), cfg, old_keys)
     detail = "上传 GLB" if glb_key and glb_key != existing["glb_key"] else ""
     log_action("asset.update", f"asset:{asset_id}", f"{values['name']} {detail}".strip())
     return jsonify(asset_to_dict(updated))
 
 
-@bp.post("/assets/batch-method")
-@permission_required("edit")
-def batch_set_method():
-    """Set 制作方式 for many assets at once (used to reclassify existing models)."""
-    data = body()
-    method = method_value(data.get("method"))
+def batch_ids(data: dict) -> list[int]:
     try:
         ids = sorted({int(i) for i in data.get("ids") or []})
     except (TypeError, ValueError):
@@ -489,6 +499,16 @@ def batch_set_method():
         raise ApiError("请先选择资产")
     if len(ids) > BATCH_LIMIT:
         raise ApiError(f"一次最多修改 {BATCH_LIMIT} 条")
+    return ids
+
+
+@bp.post("/assets/batch-method")
+@permission_required("edit")
+def batch_set_method():
+    """Set 制作方式 for many assets at once (used to reclassify existing models)."""
+    data = body()
+    method = method_value(data.get("method"))
+    ids = batch_ids(data)
     placeholders = ", ".join("?" for _ in ids)
     ai_tool_sql = ", ai_tool = ''" if method == "manual" else ""
     cursor = get_db().execute(
@@ -498,6 +518,61 @@ def batch_set_method():
     changed = cursor.rowcount
     log_action("asset.batch_method", f"{changed} assets", f"method={method} ids={','.join(map(str, ids[:50]))}")
     return jsonify({"updated": changed, "method": method})
+
+
+# Copied as they are. The *_key columns point to the same stored files: files are never
+# changed in place, and delete_unreferenced() keeps them while any asset still uses them.
+COPY_COLUMNS = (
+    "name, code, category, status, tags, description, creator, maker, photo_key, photo_name, "
+    "screenshot_key, screenshot_name, glb_key, glb_name, glb_size, method, ai_tool, completed_at, "
+    "glb_opt_key, glb_opt_size, glb_opt_at, tri_before, tri_after"
+)
+
+
+def transfer_selection(data: dict) -> tuple[dict, str, list]:
+    """Lock the target project and the selected assets that are not already in it."""
+    project = require_project(data.get("project_id"), lock=True)
+    ids = batch_ids(data)
+    db = get_db()
+    where = f"deleted_at IS NULL AND project_id != ? AND id IN ({', '.join('?' for _ in ids)})"
+    params = [project["id"], *ids]
+    if IS_PG:
+        found = bool(db.all(f"SELECT id FROM assets WHERE {where} ORDER BY id FOR UPDATE", params))
+    else:
+        found = bool(db.execute(f"UPDATE assets SET id = id WHERE {where}", params).rowcount)
+    if not found:
+        raise ApiError("所选资产已在目标项目空间中")
+    return project, where, params
+
+
+@bp.post("/assets/batch-move")
+@permission_required("edit")
+def batch_move():
+    data = body()
+    project, where, params = transfer_selection(data)
+    cursor = get_db().execute(
+        f"UPDATE assets SET project_id = ?, updated_by = ? WHERE {where}", (project["id"], g.user["id"], *params)
+    )
+    ids = ",".join(map(str, params[1:51]))
+    log_action("asset.move", f"project:{project['id']}", f"→ {project['name']} count={cursor.rowcount} ids={ids}")
+    return jsonify({"count": cursor.rowcount, "project": project["name"]})
+
+
+@bp.post("/assets/batch-copy")
+@permission_required("create")
+def batch_copy():
+    data = body()
+    project, where, params = transfer_selection(data)
+    now = config.now_text()
+    cursor = get_db().execute(
+        f"INSERT INTO assets ({COPY_COLUMNS}, project_id, created_by, updated_by, created_at, updated_at) "
+        f"SELECT {COPY_COLUMNS}, CAST(? AS INTEGER), CAST(? AS INTEGER), CAST(? AS INTEGER), "
+        f"CAST(? AS TEXT), CAST(? AS TEXT) FROM assets WHERE {where} ORDER BY created_at, id",
+        (project["id"], g.user["id"], g.user["id"], now, now, *params),
+    )
+    ids = ",".join(map(str, params[1:51]))
+    log_action("asset.copy", f"project:{project['id']}", f"→ {project['name']} count={cursor.rowcount} ids={ids}")
+    return jsonify({"count": cursor.rowcount, "project": project["name"]}), 201
 
 
 def clear_optimized(asset_id: int) -> None:
@@ -537,7 +612,7 @@ def save_optimized(asset_id: int, trashed: bool = False):
     updated = get_asset(asset_id, trashed=trashed)
     get_db().commit()
     if old_key:
-        storage.delete_objects(cfg, [old_key])
+        storage.delete_unreferenced(get_db(), cfg, [old_key])
     reduction = f"{(1 - after / before) * 100:.0f}%" if before and after else "?"
     log_action(
         "asset.optimize",
@@ -558,7 +633,7 @@ def delete_optimized(asset_id: int):
     updated = get_asset(asset_id)
     get_db().commit()
     if old_key:
-        storage.delete_objects(storage_cfg(), [old_key])
+        storage.delete_unreferenced(get_db(), storage_cfg(), [old_key])
         log_action("asset.optimize_delete", f"asset:{asset_id}", existing["name"])
     return jsonify(asset_to_dict(updated))
 
@@ -582,14 +657,16 @@ def list_trashed_assets():
         page = int(request.args.get("page") or 1)
     except ValueError:
         raise ApiError("分页参数无效")
-    total = int(db.scalar("SELECT COUNT(*) FROM assets WHERE deleted_at IS NOT NULL") or 0)
+    project_sql, project_params = project_filter()
+    trashed = f"deleted_at IS NOT NULL{project_sql}"
+    total = int(db.scalar(f"SELECT COUNT(*) FROM assets WHERE {trashed}", project_params) or 0)
     pages = max(1, -(-total // DEFAULT_PAGE_SIZE))
     page = max(1, min(page, pages))
     rows = db.all(
         "SELECT id, name, code, status, created_by, deleted_at, purge_started, photo_key, screenshot_key, glb_key, "
-        "glb_opt_key FROM assets WHERE deleted_at IS NOT NULL "
+        f"glb_opt_key FROM assets WHERE {trashed} "
         "ORDER BY deleted_at DESC, id DESC LIMIT ? OFFSET ?",
-        (DEFAULT_PAGE_SIZE, (page - 1) * DEFAULT_PAGE_SIZE),
+        (*project_params, DEFAULT_PAGE_SIZE, (page - 1) * DEFAULT_PAGE_SIZE),
     )
     cfg = storage_cfg()
     items = []
@@ -640,7 +717,7 @@ def purge_asset(asset_id: int):
             return jsonify({"success": True})
     keys = [existing[f"{field}_key"] for field in FILE_FIELDS] + [existing["glb_opt_key"]]
     try:
-        storage.delete_objects(storage_cfg(), keys, strict=True)
+        storage.delete_unreferenced(db, storage_cfg(), keys, exclude_id=asset_id, strict=True)
     except storage.StorageError as error:
         raise ApiError("存储文件未完全删除，请检查存储权限后重试", 502) from error
     db.execute("DELETE FROM assets WHERE id = ?", (asset_id,))

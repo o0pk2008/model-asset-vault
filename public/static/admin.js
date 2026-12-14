@@ -11,6 +11,20 @@ I18N.extend({
     "adm.viewAll": "查看全部",
     "adm.nav.overview": "概览",
     "adm.nav.users": "用户管理",
+    "adm.nav.projects": "项目空间",
+    "adm.projects.desc": "每个项目空间单独管理自己的模型。只有管理员可以创建、修改和删除项目空间；所有用户都可以查看。",
+    "adm.projects.new": "新建项目空间",
+    "adm.projects.edit": "编辑项目空间",
+    "adm.projects.colName": "项目空间",
+    "adm.projects.colAssets": "资产",
+    "adm.projects.colTrash": "回收站",
+    "adm.projects.colCreated": "创建时间",
+    "adm.projects.name": "名称",
+    "adm.projects.description": "说明（选填）",
+    "adm.projects.deleteHint": "只能删除空的项目空间，请先移动或彻底删除其中的资产（包括回收站）",
+    "adm.projects.deleteConfirm": "确定删除项目空间「{name}」吗？",
+    "adm.projects.created": "项目空间已创建",
+    "adm.projects.deleted": "项目空间已删除",
     "adm.nav.storage": "存储设置",
     "adm.nav.system": "系统设置",
     "adm.nav.logs": "操作日志",
@@ -130,6 +144,11 @@ I18N.extend({
     "act.asset.restore": "恢复任务",
     "act.asset.purge": "彻底删除任务",
     "act.asset.download": "下载 GLB",
+    "act.asset.move": "移动资产到项目空间",
+    "act.asset.copy": "复制资产到项目空间",
+    "act.admin.project_create": "创建项目空间",
+    "act.admin.project_update": "修改项目空间",
+    "act.admin.project_delete": "删除项目空间",
     "act.admin.user_create": "创建用户",
     "act.admin.user_update": "修改用户",
     "act.admin.user_delete": "删除用户",
@@ -178,6 +197,20 @@ I18N.extend({
     "adm.viewAll": "View all",
     "adm.nav.overview": "Overview",
     "adm.nav.users": "Users",
+    "adm.nav.projects": "Project spaces",
+    "adm.projects.desc": "Each project space manages its own models. Only administrators can create, change or delete project spaces; every user can view them.",
+    "adm.projects.new": "New project space",
+    "adm.projects.edit": "Edit project space",
+    "adm.projects.colName": "Project space",
+    "adm.projects.colAssets": "Assets",
+    "adm.projects.colTrash": "In trash",
+    "adm.projects.colCreated": "Created",
+    "adm.projects.name": "Name",
+    "adm.projects.description": "Description (optional)",
+    "adm.projects.deleteHint": "Only empty project spaces can be deleted. Move or permanently delete its assets first, including the trash.",
+    "adm.projects.deleteConfirm": "Delete the project space \"{name}\"?",
+    "adm.projects.created": "Project space created",
+    "adm.projects.deleted": "Project space deleted",
     "adm.nav.storage": "Storage",
     "adm.nav.system": "System",
     "adm.nav.logs": "Audit log",
@@ -297,6 +330,11 @@ I18N.extend({
     "act.asset.restore": "Restored task",
     "act.asset.purge": "Permanently deleted task",
     "act.asset.download": "Downloaded GLB",
+    "act.asset.move": "Moved assets to project space",
+    "act.asset.copy": "Copied assets to project space",
+    "act.admin.project_create": "Created project space",
+    "act.admin.project_update": "Updated project space",
+    "act.admin.project_delete": "Deleted project space",
     "act.admin.user_create": "Created user",
     "act.admin.user_update": "Updated user",
     "act.admin.user_delete": "Deleted user",
@@ -345,6 +383,8 @@ const state = {
   me: null,
   section: "overview",
   users: [],
+  projects: [],
+  projectId: null,
   settings: null,
   logPage: 1,
   logPages: 1,
@@ -564,7 +604,71 @@ function showSection(section) {
     panel.hidden = panel.dataset.panel !== section;
   });
   history.replaceState(null, "", `#${section}`);
-  ({ overview: loadOverview, users: loadUsers, storage: loadSettings, system: loadSettings, terms: loadTerms, logs: loadLogs })[section]?.();
+  ({ overview: loadOverview, projects: loadProjects, users: loadUsers, storage: loadSettings, system: loadSettings, terms: loadTerms, logs: loadLogs })[section]?.();
+}
+
+// ------------------------------------------------------------------ project spaces
+
+async function loadProjects() {
+  const data = await guard(null, () => api("/api/projects"));
+  if (!data) return;
+  state.projects = data.items;
+  $("#projectTable").innerHTML = state.projects
+    .map((project) => {
+      const used = project.asset_count + project.trash_count > 0;
+      const locked = used || state.projects.length < 2;
+      return `<tr>
+      <td class="project-cell"><strong>${escapeHtml(project.name)}</strong>${project.description ? `<div class="muted">${escapeHtml(project.description)}</div>` : ""}</td>
+      <td>${project.asset_count}</td>
+      <td>${project.trash_count}</td>
+      <td class="muted">${escapeHtml(project.created_at)}</td>
+      <td><div class="row-btns">
+        <button type="button" class="btn btn-mini" data-act="edit" data-id="${project.id}">${t("common.edit")}</button>
+        <button type="button" class="btn btn-mini btn-danger-text" data-act="delete" data-id="${project.id}" ${locked ? "disabled" : ""} title="${used ? escapeHtml(t("adm.projects.deleteHint")) : ""}">${t("common.delete")}</button>
+      </div></td>
+    </tr>`;
+    })
+    .join("");
+}
+
+function openProjectModal(project = null) {
+  const form = $("#projectForm");
+  form.reset();
+  state.projectId = project?.id ?? null;
+  form.elements.name.value = project?.name || "";
+  form.elements.description.value = project?.description || "";
+  $("#projectModalTitle").textContent = t(project ? "adm.projects.edit" : "adm.projects.new");
+  $("#projectModal").hidden = false;
+  setTimeout(() => form.elements.name.focus(), 50);
+}
+
+async function saveProject(event) {
+  event.preventDefault();
+  const form = $("#projectForm");
+  const id = state.projectId;
+  const json = { name: form.elements.name.value.trim(), description: form.elements.description.value.trim() };
+  await guard($("#saveProjectBtn"), async () => {
+    await api(id ? `/api/projects/${id}` : "/api/projects", { method: id ? "PUT" : "POST", json });
+    $("#projectModal").hidden = true;
+    toast(t(id ? "adm.saved" : "adm.projects.created"));
+    await loadProjects();
+  });
+}
+
+async function handleProjectAction(event) {
+  const button = event.target.closest("button[data-act]");
+  const project = button && state.projects.find((item) => item.id === Number(button.dataset.id));
+  if (!project) return;
+  if (button.dataset.act === "edit") {
+    openProjectModal(project);
+    return;
+  }
+  if (!confirm(t("adm.projects.deleteConfirm", { name: project.name }))) return;
+  await guard(button, async () => {
+    await api(`/api/projects/${project.id}`, { method: "DELETE" });
+    toast(t("adm.projects.deleted"));
+    await loadProjects();
+  });
 }
 
 // ------------------------------------------------------------------ overview
@@ -966,6 +1070,9 @@ function bindEvents() {
   $("#userStatusFilter").addEventListener("change", loadUsers);
   $("#userTable").addEventListener("click", handleUserAction);
   $("#userTable").addEventListener("change", handleUserAction);
+  $("#newProjectBtn").addEventListener("click", () => openProjectModal());
+  $("#projectForm").addEventListener("submit", saveProject);
+  $("#projectTable").addEventListener("click", handleProjectAction);
   $("#newUserBtn").addEventListener("click", openUserModal);
   $("#createUserBtn").addEventListener("click", createUser);
   $$("[data-close]").forEach((button) =>
@@ -1018,7 +1125,7 @@ function bindEvents() {
     loadLogs();
   });
   document.addEventListener("keydown", (event) => {
-    if (event.key === "Escape") $("#userModal").hidden = true;
+    if (event.key === "Escape") $("#userModal").hidden = $("#projectModal").hidden = true;
   });
   window.addEventListener("hashchange", () => {
     const section = location.hash.slice(1);
@@ -1044,7 +1151,7 @@ async function boot() {
   document.body.classList.remove("booting");
   bindEvents();
   const initial = location.hash.slice(1);
-  showSection(["overview", "users", "storage", "terms", "system", "logs"].includes(initial) ? initial : "overview");
+  showSection(["overview", "projects", "users", "storage", "terms", "system", "logs"].includes(initial) ? initial : "overview");
   if (initial !== "overview") loadOverview();
 }
 

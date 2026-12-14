@@ -251,7 +251,7 @@ body.booting .app-shell, body.booting .admin-shell { visibility: hidden; }
   border-bottom: 1px solid var(--line); background: var(--primary-soft);
 }
 .batch-info { font-size: 12px; font-weight: 700; color: var(--primary); }
-.batch-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+.batch-actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .col-check { width: 44px; text-align: center; }
 .col-check input { width: 16px; height: 16px; cursor: pointer; accent-color: var(--primary); }
 .asset-table tr.selected td { background: #f8f8f8; }
@@ -360,4 +360,25 @@ body.booting .app-shell, body.booting .admin-shell { visibility: hidden; }
 @media (max-width: 520px) {
   #helpBtn { display: none; }
   .user-button { padding: 3px; }
+}
+
+/* project spaces */
+.project-bar { display: flex; align-items: center; gap: 10px; margin-top: 16px; }
+.project-bar label { color: var(--muted); font-size: 13px; font-weight: 650; white-space: nowrap; }
+.project-bar select {
+  height: 38px; min-width: 200px; max-width: 320px; padding: 0 30px 0 12px; border: 1px solid var(--line-strong);
+  border-radius: 10px; background: #ffffff; color: var(--text); font-size: 14px; font-weight: 650;
+  text-overflow: ellipsis; outline: none;
+}
+.project-bar select:hover { border-color: #c2c2c2; }
+.project-bar select:focus { border-color: var(--primary); box-shadow: var(--focus); }
+.project-tag {
+  display: inline-block; max-width: 100%; margin-top: 5px; padding: 2px 8px; border: 1px solid var(--line-strong);
+  border-radius: 6px; color: var(--muted); font-size: 11px; overflow-wrap: anywhere;
+}
+.project-cell { max-width: 360px; overflow-wrap: anywhere; }
+@media (max-width: 720px) {
+  .project-bar { flex-wrap: wrap; }
+  .project-bar { justify-content: space-between; }
+  .project-bar select { order: 1; flex: 1 0 100%; max-width: none; }
 }

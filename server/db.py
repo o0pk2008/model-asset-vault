@@ -200,6 +200,16 @@ SCHEMA = [
         completed_at TEXT
     )
     """,
+    f"""
+    CREATE TABLE IF NOT EXISTS projects (
+        id {ID_COLUMN},
+        name TEXT NOT NULL UNIQUE,
+        description TEXT NOT NULL DEFAULT '',
+        created_by INTEGER,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+    )
+    """,
     """
     CREATE TABLE IF NOT EXISTS settings (
         key TEXT PRIMARY KEY,
@@ -242,7 +252,11 @@ COLUMN_MIGRATIONS = [
     ("assets", "tri_after", "INTEGER NOT NULL DEFAULT 0"),
     ("assets", "deleted_at", "TEXT"),
     ("assets", "purge_started", "INTEGER NOT NULL DEFAULT 0"),
+    ("assets", "project_id", "INTEGER"),
 ]
+
+# Everything created before 项目空间 existed belongs to this one.
+FIRST_PROJECT_NAME = "STC项目"
 
 
 def ensure_columns(db: Database) -> None:
@@ -255,6 +269,18 @@ def ensure_columns(db: Database) -> None:
                 db.execute(f"ALTER TABLE {table} ADD COLUMN {column} {definition}")
     db.execute("CREATE INDEX IF NOT EXISTS idx_assets_method ON assets (method)")
     db.execute("CREATE INDEX IF NOT EXISTS idx_assets_deleted ON assets (deleted_at, id)")
+    db.execute("CREATE INDEX IF NOT EXISTS idx_assets_project ON assets (project_id)")
+
+
+def ensure_projects(db: Database) -> None:
+    """Create the first project space and put assets that have none into it."""
+    if not db.one("SELECT id FROM projects LIMIT 1"):
+        now = config.now_text()
+        db.execute(
+            "INSERT INTO projects (name, created_at, updated_at) VALUES (?, ?, ?) ON CONFLICT (name) DO NOTHING",
+            (FIRST_PROJECT_NAME, now, now),
+        )
+    db.execute("UPDATE assets SET project_id = (SELECT MIN(id) FROM projects) WHERE project_id IS NULL")
 
 
 def ensure_schema(db: Database) -> None:
@@ -273,6 +299,7 @@ def ensure_schema(db: Database) -> None:
                 for statement in SCHEMA:
                     db.execute(statement)
                 ensure_columns(db)
+                ensure_projects(db)
                 db.commit()
                 bootstrap_admin(db)
                 db.commit()

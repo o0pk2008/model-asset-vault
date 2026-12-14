@@ -27,12 +27,13 @@ def create_app() -> Flask:
     app.json.ensure_ascii = False
     app.json.sort_keys = False
 
-    from . import admin, assets, auth
+    from . import admin, assets, auth, projects
     from .db import close_db
 
     app.register_blueprint(auth.bp)
     app.register_blueprint(assets.bp)
     app.register_blueprint(admin.bp)
+    app.register_blueprint(projects.bp)
     app.teardown_appcontext(close_db)
 
     @app.before_request

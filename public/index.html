@@ -51,6 +51,11 @@
         <div>
           <h1 data-i18n="hero.title">模型资产库</h1>
           <p class="hero-desc" data-i18n="hero.desc">发起人粘贴参考照片创建条目，制作人查看照片后补充制作截图与 GLB，任务的每一步都清晰可见。</p>
+          <div class="project-bar">
+            <label for="projectSelect" data-i18n="project.label">项目空间</label>
+            <select id="projectSelect"></select>
+            <a class="btn btn-text" id="manageProjectsLink" href="/admin.html#projects" data-i18n="project.manage" hidden>管理项目空间</a>
+          </div>
         </div>
         <div class="hero-actions">
           <button class="btn btn-secondary" id="slideshowBtn" type="button" aria-haspopup="dialog">
@@ -112,6 +117,8 @@
             <button class="btn btn-mini" type="button" data-batch-method="ai" data-i18n="batch.setAi">设为 AI 生成</button>
             <button class="btn btn-mini" type="button" data-batch-method="manual" data-i18n="batch.setManual">设为手动建模</button>
             <button class="btn btn-mini" type="button" data-batch-method="hybrid" data-i18n="batch.setHybrid">设为 AI + 人工修整</button>
+            <button class="btn btn-mini" type="button" data-transfer="move" data-i18n="project.move">移动到项目…</button>
+            <button class="btn btn-mini" type="button" data-transfer="copy" data-i18n="project.copy">复制到项目…</button>
             <button class="btn btn-text" type="button" id="batchClearBtn" data-i18n="batch.clear">取消选择</button>
           </div>
         </div>
@@ -181,6 +188,10 @@
         </div>
 
         <div class="form-grid" id="basicFields">
+          <label class="field field-wide" id="editorProjectField">
+            <span><span data-i18n="project.label">项目空间</span> <em>*</em></span>
+            <select id="editorProjectSelect"></select>
+          </label>
           <label class="field field-wide">
             <span><span data-i18n="editor.name">模型名称</span> <em>*</em></span>
             <input id="nameInput" name="name" maxlength="120" data-i18n-placeholder="editor.namePlaceholder" placeholder="例如：工业机械臂 A-01" required>
@@ -438,6 +449,26 @@
           <strong data-i18n="dl.original">原始模型</strong>
           <small id="downloadOriginalInfo"></small>
         </a>
+      </div>
+    </section>
+  </div>
+
+  <div class="overlay" id="transferOverlay" hidden>
+    <section class="help-modal download-modal" role="dialog" aria-modal="true" aria-labelledby="transferTitle">
+      <div class="detail-header">
+        <div><h2 id="transferTitle"></h2></div>
+        <button class="icon-btn" id="transferCloseBtn" type="button" aria-label="Close" data-i18n-aria="common.close">×</button>
+      </div>
+      <form class="help-body" id="transferForm">
+        <label class="field">
+          <span data-i18n="project.target">目标项目空间</span>
+          <select id="transferSelect" required></select>
+        </label>
+        <p class="muted-note" id="transferNote"></p>
+      </form>
+      <div class="detail-footer">
+        <button class="btn btn-secondary" id="transferCancelBtn" type="button" data-i18n="common.cancel">取消</button>
+        <button class="btn btn-primary" id="transferConfirmBtn" type="submit" form="transferForm"></button>
       </div>
     </section>
   </div>

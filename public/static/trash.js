@@ -1,4 +1,4 @@
-function bindTrash({ apiFetch, loadAssets, editAsset, optimizeAsset, canOptimize, t }) {
+function bindTrash({ projectId, apiFetch, loadAssets, editAsset, optimizeAsset, canOptimize, t }) {
   const dialog = document.querySelector("#trashDialog");
   const list = dialog.querySelector("#trashList");
   const status = dialog.querySelector("#trashStatus");
@@ -124,7 +124,7 @@ function bindTrash({ apiFetch, loadAssets, editAsset, optimizeAsset, canOptimize
     status.textContent = t("trash.loading");
     list.hidden = pages.hidden = true;
     try {
-      const data = await apiFetch(`/api/assets/trash?page=${target}`, { signal: controller.signal });
+      const data = await apiFetch(`/api/assets/trash?page=${target}&project=${projectId()}`, { signal: controller.signal });
       if (controller.signal.aborted || !dialog.open) return;
       page = data.page;
       list.replaceChildren(...data.items.map(renderItem));

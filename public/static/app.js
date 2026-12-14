@@ -22,6 +22,9 @@ const state = {
   ownerOnly: false,
   items: [],
   stats: {},
+  projects: [],
+  project: "", // id of the selected project space; "" shows all of them
+  transferMode: "move",
   editingId: null,
   editingAsset: null,
   editorReturn: null,
@@ -83,6 +86,7 @@ function setLanguage(lang) {
   if (!I18N.languages.includes(lang)) return;
   I18N.set(lang);
   applyStaticI18n();
+  renderProjects();
   renderStats();
   renderFilterOptions();
   renderAssets();
@@ -93,6 +97,7 @@ function setLanguage(lang) {
   renderTagSuggest();
   renderUser();
   if (!$("#editorOverlay").hidden) refreshEditorLabels();
+  if (!$("#transferOverlay").hidden) renderTransfer();
   if (!$("#detailOverlay").hidden && state.detailId) openDetail(state.detailId);
 }
 
@@ -192,6 +197,7 @@ function currentQuery() {
   if (category) params.set("category", category);
   if (status) params.set("status", status);
   params.set("sort", sort);
+  if (state.project) params.set("project", state.project);
   if (state.method) params.set("method", state.method);
   const optimized = $("#optimizedFilter").value;
   if (optimized) params.set("optimized", optimized);
@@ -252,7 +258,112 @@ function renderPager() {
   ).join("");
 }
 
+// ------------------------------------------------------------------ project spaces
+
+function projectOptions(projects, { withCount = false } = {}) {
+  return projects
+    .map((project) => {
+      const label = withCount ? t("project.option", { name: project.name, count: project.asset_count }) : project.name;
+      return `<option value="${project.id}">${escapeHtml(label)}</option>`;
+    })
+    .join("");
+}
+
+function renderProjects() {
+  const select = $("#projectSelect");
+  select.innerHTML = projectOptions(state.projects) + `<option value="">${escapeHtml(t("project.all"))}</option>`;
+  select.value = state.project;
+}
+
+// Keeps the selected space if it still exists, otherwise falls back to the first one.
+async function loadProjects() {
+  state.projects = (await apiFetch("/api/projects")).items;
+  const known = state.projects.some((project) => String(project.id) === state.project);
+  if (state.project && !known) state.project = String(state.projects[0]?.id ?? "");
+  renderProjects();
+}
+
+function savedProject() {
+  try {
+    return localStorage.getItem("asset_project");
+  } catch {
+    return null;
+  }
+}
+
+function selectProject(value) {
+  state.project = value;
+  try {
+    localStorage.setItem("asset_project", value);
+  } catch {
+    // Storage may be unavailable; the choice still applies for this visit.
+  }
+  $("#categoryFilter").value = ""; // categories differ between project spaces
+  reloadFromFirstPage();
+}
+
+// Shown in the list only while several project spaces are mixed together.
+function projectName(item) {
+  if (state.project) return "";
+  return state.projects.find((project) => project.id === item.project_id)?.name || "";
+}
+
+function renderTransfer() {
+  const mode = state.transferMode;
+  const count = state.selected.size;
+  const select = $("#transferSelect");
+  const previous = select.value;
+  const targets = state.projects.filter((project) => String(project.id) !== state.project);
+  select.innerHTML = projectOptions(targets, { withCount: true });
+  if (targets.some((project) => String(project.id) === previous)) select.value = previous;
+  select.disabled = $("#transferConfirmBtn").disabled = !targets.length;
+  $("#transferTitle").textContent = t(`project.${mode}Title`, { count });
+  $("#transferConfirmBtn").textContent = t(`project.${mode}Confirm`);
+  $("#transferNote").textContent = t(targets.length ? `project.${mode}Note` : "project.noTarget");
+}
+
+async function openTransfer(mode) {
+  if (!state.selected.size) return;
+  try {
+    await loadProjects();
+  } catch (error) {
+    toast(error.message, "error");
+    return;
+  }
+  if (!state.selected.size) return;
+  state.transferMode = mode;
+  renderTransfer();
+  $("#transferOverlay").hidden = false;
+  $("#transferSelect").focus();
+}
+
+function closeTransfer() {
+  $("#transferOverlay").hidden = true;
+}
+
+async function applyTransfer(event) {
+  event.preventDefault();
+  const button = $("#transferConfirmBtn");
+  if (button.disabled) return;
+  const mode = state.transferMode;
+  button.disabled = true;
+  try {
+    const result = await apiFetch(`/api/assets/batch-${mode}`, {
+      method: "POST",
+      json: { ids: [...state.selected], project_id: Number($("#transferSelect").value) },
+    });
+    closeTransfer();
+    toast(t(mode === "move" ? "project.moved" : "project.copied", { count: result.count, name: result.project }));
+    await loadAssets();
+  } catch (error) {
+    toast(error.message, "error");
+  } finally {
+    button.disabled = false;
+  }
+}
+
 async function loadAssets() {
+  const project = state.project;
   try {
     const data = await apiFetch(`/api/assets?${currentQuery().toString()}`);
     state.items = data.items || [];
@@ -269,6 +380,14 @@ async function loadAssets() {
     renderFilterOptions();
     renderAssets();
   } catch (error) {
+    if (error.status === 404 && project) {
+      // The selected project space was deleted meanwhile.
+      await loadProjects().catch(() => {});
+      if (state.project !== project) {
+        reloadFromFirstPage();
+        return;
+      }
+    }
     toast(error.message, "error");
   }
 }
@@ -332,13 +451,17 @@ function renderMethodTabs() {
 }
 
 function canBatch() {
-  return can("edit") && state.viewMode === "table";
+  return (can("edit") || can("create")) && state.viewMode === "table";
 }
 
 function renderBatchBar() {
   const count = state.selected.size;
   $("#batchBar").hidden = !canBatch() || count === 0;
   $("#batchInfo").textContent = t("batch.selected", { count });
+  $$("#batchBar [data-batch-method], #batchBar [data-transfer='move']").forEach((button) => {
+    button.hidden = !can("edit");
+  });
+  $("#batchBar [data-transfer='copy']").hidden = !can("create");
   const box = $("#selectAllBox");
   if (box) {
     const ids = state.items.map((item) => item.id);
@@ -489,6 +612,7 @@ function renderTable() {
           <td>
             <div class="asset-name">${escapeHtml(item.name)}</div>
             <div class="asset-code">${item.code ? escapeHtml(item.code) : t("table.unnumbered")}${people ? ` · ${escapeHtml(people)}` : ""}</div>
+            ${projectName(item) ? `<span class="project-tag">${escapeHtml(projectName(item))}</span>` : ""}
           </td>
           <td>
             <div class="category-text">${item.category ? termHtml(item.category) : `<span class="muted">${t("table.uncategorized")}</span>`}</div>
@@ -567,7 +691,7 @@ function renderCards() {
           </div>
           <div class="card-body">
             <h3 class="card-title" title="${escapeHtml(item.name)}">${escapeHtml(item.name)}</h3>
-            <div class="card-meta">${item.code ? escapeHtml(item.code) : t("table.unnumbered")} · ${formatBytes(item.has_opt ? item.glb_opt_size : item.glb_size)}</div>
+            <div class="card-meta">${item.code ? escapeHtml(item.code) : t("table.unnumbered")} · ${formatBytes(item.has_opt ? item.glb_opt_size : item.glb_size)}${projectName(item) ? ` · ${escapeHtml(projectName(item))}` : ""}</div>
             ${optBadge(item)}
             <div class="card-row">
               <span class="status-stack">${methodBadge(item.method)}<span class="status-chip" data-status="${escapeHtml(item.status)}">${escapeHtml(I18N.status(item.status))}</span></span>
@@ -774,6 +898,9 @@ function openEditor(id = null, mode = id ? "edit" : "create", context) {
     button.classList.toggle("active", button.dataset.editorMode === mode);
   });
   $("#basicFields").hidden = isCompletion;
+  $("#editorProjectField").hidden = !isCreate;
+  $("#editorProjectSelect").innerHTML = projectOptions(state.projects);
+  if (state.project) $("#editorProjectSelect").value = state.project;
   $("#completionContext").hidden = !isCompletion;
   $("#completionFields").hidden = !isCompletion;
   $$(".upload-zone").forEach((zone) => {
@@ -1149,6 +1276,7 @@ async function saveAsset() {
       else if (state.removed[field]) payload[field] = null;
     });
     button.textContent = t("editor.saving");
+    if (!asset) payload.project_id = Number($("#editorProjectSelect").value);
     const url = asset ? assetEndpoint(asset) : "/api/assets";
     await apiFetch(url, { method: state.editingId ? "PUT" : "POST", json: payload });
     toast(
@@ -1490,7 +1618,7 @@ function bindEvents() {
   $("#createBtn").addEventListener("click", () => openEditor());
   $("#emptyCreateBtn").addEventListener("click", () => openEditor());
   $("#refreshBtn").addEventListener("click", () => {
-    loadAssets();
+    loadProjects().then(loadAssets, (error) => toast(error.message, "error"));
     toast(t("toast.refreshed"));
   });
   $("#closeEditorBtn").addEventListener("click", closeEditor);
@@ -1580,6 +1708,15 @@ function bindEvents() {
   $("#batchBar").addEventListener("click", (event) => {
     const button = event.target.closest("button[data-batch-method]");
     if (button) applyBatchMethod(button.dataset.batchMethod);
+    const transfer = event.target.closest("button[data-transfer]");
+    if (transfer) openTransfer(transfer.dataset.transfer);
+  });
+  $("#projectSelect").addEventListener("change", (event) => selectProject(event.target.value));
+  $("#transferForm").addEventListener("submit", applyTransfer);
+  $("#transferCloseBtn").addEventListener("click", closeTransfer);
+  $("#transferCancelBtn").addEventListener("click", closeTransfer);
+  $("#transferOverlay").addEventListener("mousedown", (event) => {
+    if (event.target.id === "transferOverlay") closeTransfer();
   });
   $("#batchClearBtn").addEventListener("click", () => {
     state.selected.clear();
@@ -1684,7 +1821,7 @@ function bindEvents() {
       return;
     }
     if ($("#editorOverlay").hidden) {
-      if (!can("create") || !$("#accountOverlay").hidden) return;
+      if (!can("create") || !$("#accountOverlay").hidden || !$("#transferOverlay").hidden) return;
       event.preventDefault();
       openEditor();
     } else {
@@ -1751,7 +1888,8 @@ function bindEvents() {
 
   document.addEventListener("keydown", (event) => {
     if (event.key !== "Escape" || $("#slideshow").open || $("#trashDialog").open) return;
-    if (!$("#downloadOverlay").hidden) closeDownloadChoice();
+    if (!$("#transferOverlay").hidden) closeTransfer();
+    else if (!$("#downloadOverlay").hidden) closeDownloadChoice();
     else if (!$("#optOverlay").hidden) closeOptimizer();
     else if (!$("#accountOverlay").hidden) closeAccount();
     else if (!$("#imageOverlay").hidden) closeImagePreview();
@@ -1770,7 +1908,7 @@ function renderUser() {
   $("#userAvatar").textContent = name.slice(0, 1).toUpperCase();
   $("#userName").textContent = name;
   $("#userRole").textContent = user.is_admin ? t("role.admin") : t("role.user");
-  $("#adminLink").hidden = !user.is_admin;
+  $("#adminLink").hidden = $("#manageProjectsLink").hidden = !user.is_admin;
   const perms = user.permissions || {};
   const labels = ["create", "edit", "delete"]
     .filter((perm) => perms[perm])
@@ -1876,6 +2014,7 @@ async function boot() {
   bindEvents();
   bindSlideshow({ query: currentQuery, apiFetch, canTrash: () => can("delete"), onTrashed: loadAssets, t });
   bindTrash({
+    projectId: () => state.project,
     apiFetch,
     loadAssets,
     editAsset: (asset, onClose) => openEditor(asset.id, "edit", { asset, onClose }),
@@ -1884,6 +2023,13 @@ async function boot() {
     t,
   });
   bindAccountEvents();
+  try {
+    state.project = savedProject() ?? "first"; // replaced by the first project space when unknown
+    await loadProjects();
+  } catch (error) {
+    state.project = "";
+    toast(error.message, "error");
+  }
   loadAssets();
 }
 

@@ -25,6 +25,7 @@
       </div>
       <nav class="admin-nav" id="adminNav">
         <button type="button" data-section="overview" class="active"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="3.5" width="7" height="9" rx="1.5"/><rect x="13.5" y="3.5" width="7" height="5" rx="1.5"/><rect x="13.5" y="11.5" width="7" height="9" rx="1.5"/><rect x="3.5" y="15.5" width="7" height="5" rx="1.5"/></svg><span data-i18n="adm.nav.overview">概览</span></button>
+        <button type="button" data-section="projects"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 18V6.5A1.5 1.5 0 0 1 5 5h4.2l2 2.5H19A1.5 1.5 0 0 1 20.5 9v9a1.5 1.5 0 0 1-1.5 1.5H5A1.5 1.5 0 0 1 3.5 18Z"/></svg><span data-i18n="adm.nav.projects">项目空间</span></button>
         <button type="button" data-section="users"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><path d="M16 4.6a3.5 3.5 0 0 1 0 6.8M18 14a6.5 6.5 0 0 1 3.5 6"/></svg><span data-i18n="adm.nav.users">用户管理</span><span class="nav-badge" id="pendingBadge" hidden>0</span></button>
         <button type="button" data-section="storage"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="12" cy="6" rx="8" ry="3"/><path d="M4 6v6c0 1.7 3.6 3 8 3s8-1.3 8-3V6"/><path d="M4 12v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6"/></svg><span data-i18n="adm.nav.storage">存储设置</span></button>
         <button type="button" data-section="terms"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h9M8.5 4v2M6 6c.5 3.5 2.8 6 6 7.5M11 6c-.7 3.3-3 6.2-6.5 8"/><path d="m12.5 20 4-9 4 9M14 17h5"/></svg><span data-i18n="adm.nav.terms">术语翻译</span><span class="nav-badge" id="termsBadge" hidden>0</span></button>
@@ -65,6 +66,30 @@
             <h3><span data-i18n="adm.overview.recent">最近操作</span><button class="btn btn-text" type="button" data-goto="logs" data-i18n="adm.viewAll">查看全部</button></h3>
             <div class="table-wrap"><table class="admin-table"><tbody id="recentLogs"></tbody></table></div>
           </div>
+        </div>
+      </section>
+
+      <!-- project spaces -->
+      <section class="admin-section" data-panel="projects" hidden>
+        <h2 data-i18n="adm.nav.projects">项目空间</h2>
+        <p class="section-desc" data-i18n="adm.projects.desc">每个项目空间单独管理自己的模型。只有管理员可以创建、修改和删除项目空间；所有用户都可以查看。</p>
+        <div class="admin-toolbar">
+          <span style="flex:1"></span>
+          <button class="btn btn-primary" id="newProjectBtn" type="button"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span data-i18n="adm.projects.new">新建项目空间</span></button>
+        </div>
+        <div class="table-wrap">
+          <table class="admin-table">
+            <thead>
+              <tr>
+                <th data-i18n="adm.projects.colName">项目空间</th>
+                <th data-i18n="adm.projects.colAssets">资产</th>
+                <th data-i18n="adm.projects.colTrash">回收站</th>
+                <th data-i18n="adm.projects.colCreated">创建时间</th>
+                <th data-i18n="table.actions">操作</th>
+              </tr>
+            </thead>
+            <tbody id="projectTable"></tbody>
+          </table>
         </div>
       </section>
 
@@ -227,6 +252,23 @@
         </div>
       </section>
     </main>
+  </div>
+
+  <div class="overlay" id="projectModal" hidden>
+    <section class="help-modal" role="dialog" aria-modal="true" aria-labelledby="projectModalTitle">
+      <div class="detail-header">
+        <div><h2 id="projectModalTitle"></h2></div>
+        <button class="icon-btn" type="button" data-close="projectModal" aria-label="Close">×</button>
+      </div>
+      <form class="help-body form-grid" id="projectForm">
+        <label class="field field-wide"><span><span data-i18n="adm.projects.name">名称</span> <em>*</em></span><input name="name" required maxlength="60" autocomplete="off"></label>
+        <label class="field field-wide"><span data-i18n="adm.projects.description">说明（选填）</span><textarea name="description" maxlength="300" rows="3"></textarea></label>
+      </form>
+      <div class="detail-footer">
+        <button class="btn btn-secondary" type="button" data-close="projectModal" data-i18n="common.cancel">取消</button>
+        <button class="btn btn-primary" type="submit" form="projectForm" id="saveProjectBtn" data-i18n="adm.save">保存</button>
+      </div>
+    </section>
   </div>
 
   <div class="overlay" id="userModal" hidden>

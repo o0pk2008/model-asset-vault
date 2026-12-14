@@ -313,6 +313,26 @@ def delete_objects(cfg: dict, keys: list[str | None], *, strict: bool = False) -
         pass
 
 
+def delete_unreferenced(
+    db: Database, cfg: dict, keys: list[str | None], *, exclude_id: int = 0, strict: bool = False
+) -> None:
+    """Delete objects that no asset (other than exclude_id) uses.
+
+    Assets copied between project spaces share their files, so replacing or purging
+    one of them must not take the files away from the others.
+    """
+    unused = [
+        key
+        for key in dict.fromkeys(key for key in keys if key)
+        if not db.one(
+            "SELECT id FROM assets WHERE id != ? AND "
+            "(photo_key = ? OR screenshot_key = ? OR glb_key = ? OR glb_opt_key = ?) LIMIT 1",
+            (exclude_id, key, key, key, key),
+        )
+    ]
+    delete_objects(cfg, unused, strict=strict)
+
+
 def _delete_object_versions(client, bucket: str, key: str) -> None:
     versions, markers = [], []
     for page in client.get_paginator("list_object_versions").paginate(Bucket=bucket, Prefix=key):

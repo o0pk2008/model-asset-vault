@@ -172,6 +172,7 @@ def main() -> None:
             db.close()
             return
 
+    project_id = db.scalar("SELECT MIN(id) AS id FROM projects")
     done_bytes = 0
     for index, row in enumerate(todo, 1):
         files = {}
@@ -187,8 +188,8 @@ def main() -> None:
                 name, code, category, status, tags, description, creator, maker,
                 photo_key, photo_name, screenshot_key, screenshot_name,
                 glb_key, glb_name, glb_size, created_by, updated_by,
-                created_at, updated_at, completed_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                created_at, updated_at, completed_at, project_id
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 row["name"],
@@ -211,6 +212,7 @@ def main() -> None:
                 row["created_at"],
                 row["updated_at"],
                 (row.get("completed_at") or row["updated_at"]) if glb_key else None,
+                project_id,
             ),
         )
         db.commit()

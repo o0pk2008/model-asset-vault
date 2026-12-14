@@ -74,7 +74,7 @@ def run_batch(db: Database, cfg: dict, after_id: int, time_budget: float = 18.0)
                 )
                 db.commit()
                 if cursor.rowcount:
-                    storage.delete_objects(cfg, [key])
+                    storage.delete_unreferenced(db, cfg, [key])
                     result["processed"] += 1
                     result["before"] += len(original)
                     result["after"] += len(data)
