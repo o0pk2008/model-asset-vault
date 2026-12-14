@@ -27,13 +27,15 @@ def create_app() -> Flask:
     app.json.ensure_ascii = False
     app.json.sort_keys = False
 
-    from . import admin, assets, auth, projects
+    from . import admin, ai, assets, auth, mcp, projects
     from .db import close_db
 
     app.register_blueprint(auth.bp)
     app.register_blueprint(assets.bp)
     app.register_blueprint(admin.bp)
     app.register_blueprint(projects.bp)
+    app.register_blueprint(ai.bp)
+    app.register_blueprint(mcp.bp)
     app.teardown_appcontext(close_db)
 
     @app.before_request
@@ -41,6 +43,13 @@ def create_app() -> Flask:
         if not request.path.startswith("/api/"):
             return None
         g.request_started = time.perf_counter()
+        # External AI clients send an API key instead of a session cookie. Browsers never
+        # attach one on their own, so the CSRF check below does not apply to them.
+        if ai.is_key_request():
+            ai.load_key_user()
+            return None
+        if request.path == "/api/mcp":  # API keys only: answer 401, never fall back to a session
+            return None
         # CSRF protection: state-changing API calls must carry a custom header, which
         # browsers refuse to send cross-site without a CORS preflight we never allow.
         if request.method not in ("GET", "HEAD", "OPTIONS") and request.headers.get("X-Requested-With") != "ModelVault":

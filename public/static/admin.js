@@ -25,6 +25,33 @@ I18N.extend({
     "adm.projects.deleteConfirm": "确定删除项目空间「{name}」吗？",
     "adm.projects.created": "项目空间已创建",
     "adm.projects.deleted": "项目空间已删除",
+    "adm.nav.ai": "AI 接入",
+    "adm.ai.desc": "让你自己的 AI 工具通过 MCP 或接口搜索资产库、看图对比并下载模型。平台本身不运行 AI，密钥只能查看和下载，不能修改资产。",
+    "adm.ai.new": "新建密钥",
+    "adm.ai.create": "创建",
+    "adm.ai.keyName": "名称（写明给哪个 AI 工具用）",
+    "adm.ai.colName": "名称",
+    "adm.ai.colKey": "密钥",
+    "adm.ai.colUsed": "最近使用",
+    "adm.ai.neverUsed": "从未使用",
+    "adm.ai.empty": "还没有密钥。新建一个，AI 工具才能连接。",
+    "adm.ai.setup": "接入方法",
+    "adm.ai.keyOnce": "这是新密钥，只显示这一次，请现在复制保存。下面的配置已自动填入。",
+    "adm.ai.copy": "复制",
+    "adm.ai.copied": "已复制",
+    "adm.ai.copyFailed": "复制失败，请手动选择文字复制",
+    "adm.ai.mcp": "MCP（推荐）",
+    "adm.ai.mcpDesc": "适用于支持远程 MCP 和自定义请求头的 AI 工具，例如 Claude Code、Cursor。把下面内容加入工具的 MCP 配置：",
+    "adm.ai.cli": "Claude Code 命令",
+    "adm.ai.rest": "HTTP 接口",
+    "adm.ai.restDesc": "不支持 MCP 的平台或自己写的程序，可导入下面的 OpenAPI 说明。认证方式选 Bearer，填入密钥。",
+    "adm.ai.vision": "对比图片由你的 AI 完成，所以它必须能看图。",
+    "adm.ai.placeholder": "你的密钥",
+    "adm.ai.created": "密钥已创建",
+    "adm.ai.deleted": "密钥已删除",
+    "adm.ai.deleteConfirm": "确定删除密钥「{name}」吗？使用它的 AI 工具会立即无法连接。",
+    "act.admin.api_key_create": "创建 AI 密钥",
+    "act.admin.api_key_delete": "删除 AI 密钥",
     "adm.nav.storage": "存储设置",
     "adm.nav.system": "系统设置",
     "adm.nav.logs": "操作日志",
@@ -211,6 +238,33 @@ I18N.extend({
     "adm.projects.deleteConfirm": "Delete the project space \"{name}\"?",
     "adm.projects.created": "Project space created",
     "adm.projects.deleted": "Project space deleted",
+    "adm.nav.ai": "AI access",
+    "adm.ai.desc": "Let your own AI tools search the library, compare pictures and download models through MCP or HTTP. The platform runs no AI itself, and keys can only view and download.",
+    "adm.ai.new": "New key",
+    "adm.ai.create": "Create",
+    "adm.ai.keyName": "Name (which AI tool will use it)",
+    "adm.ai.colName": "Name",
+    "adm.ai.colKey": "Key",
+    "adm.ai.colUsed": "Last used",
+    "adm.ai.neverUsed": "Never used",
+    "adm.ai.empty": "No keys yet. Create one so an AI tool can connect.",
+    "adm.ai.setup": "How to connect",
+    "adm.ai.keyOnce": "This is the new key. It is shown only once, so copy and save it now. The settings below already include it.",
+    "adm.ai.copy": "Copy",
+    "adm.ai.copied": "Copied",
+    "adm.ai.copyFailed": "Could not copy. Select the text and copy it manually.",
+    "adm.ai.mcp": "MCP (recommended)",
+    "adm.ai.mcpDesc": "For AI tools that support remote MCP with custom headers, such as Claude Code or Cursor. Add this to the tool's MCP settings:",
+    "adm.ai.cli": "Claude Code command",
+    "adm.ai.rest": "HTTP API",
+    "adm.ai.restDesc": "For platforms without MCP, or your own programs: import this OpenAPI description, choose Bearer authentication and enter the key.",
+    "adm.ai.vision": "Your AI does the picture comparison, so it must be able to see images.",
+    "adm.ai.placeholder": "YOUR_KEY",
+    "adm.ai.created": "Key created",
+    "adm.ai.deleted": "Key deleted",
+    "adm.ai.deleteConfirm": "Delete the key \"{name}\"? AI tools using it lose access immediately.",
+    "act.admin.api_key_create": "Created AI key",
+    "act.admin.api_key_delete": "Deleted AI key",
     "adm.nav.storage": "Storage",
     "adm.nav.system": "System",
     "adm.nav.logs": "Audit log",
@@ -385,6 +439,8 @@ const state = {
   users: [],
   projects: [],
   projectId: null,
+  keys: [],
+  newKey: "",
   settings: null,
   logPage: 1,
   logPages: 1,
@@ -604,7 +660,7 @@ function showSection(section) {
     panel.hidden = panel.dataset.panel !== section;
   });
   history.replaceState(null, "", `#${section}`);
-  ({ overview: loadOverview, projects: loadProjects, users: loadUsers, storage: loadSettings, system: loadSettings, terms: loadTerms, logs: loadLogs })[section]?.();
+  ({ overview: loadOverview, projects: loadProjects, ai: loadKeys, users: loadUsers, storage: loadSettings, system: loadSettings, terms: loadTerms, logs: loadLogs })[section]?.();
 }
 
 // ------------------------------------------------------------------ project spaces
@@ -669,6 +725,80 @@ async function handleProjectAction(event) {
     toast(t("adm.projects.deleted"));
     await loadProjects();
   });
+}
+
+// ------------------------------------------------------------------ AI access
+
+function renderKeySetup() {
+  const key = state.newKey || t("adm.ai.placeholder");
+  const url = `${location.origin}/api/mcp`;
+  const server = { type: "http", url, headers: { Authorization: `Bearer ${key}` } };
+  $("#newKeyBox").hidden = !state.newKey;
+  $("#newKeyValue").textContent = state.newKey;
+  $("#mcpConfig").textContent = JSON.stringify({ mcpServers: { "polymodel-vault": server } }, null, 2);
+  $("#cliConfig").textContent = `claude mcp add --transport http polymodel-vault ${url} --header "Authorization: Bearer ${key}"`;
+  $("#openapiUrl").textContent = `${location.origin}/api/ai/openapi.json`;
+}
+
+async function loadKeys() {
+  renderKeySetup();
+  const data = await guard(null, () => api("/api/admin/api-keys"));
+  if (!data) return;
+  state.keys = data.items;
+  $("#keyTable").innerHTML = state.keys.length
+    ? state.keys
+        .map(
+          (key) => `<tr>
+      <td><strong>${escapeHtml(key.name)}</strong></td>
+      <td><code>${escapeHtml(key.hint)}</code></td>
+      <td class="muted">${escapeHtml(key.created_at)}</td>
+      <td class="muted">${escapeHtml(key.last_used_at || t("adm.ai.neverUsed"))}</td>
+      <td><div class="row-btns"><button type="button" class="btn btn-mini btn-danger-text" data-id="${key.id}">${t("common.delete")}</button></div></td>
+    </tr>`
+        )
+        .join("")
+    : `<tr><td colspan="5" class="empty">${t("adm.ai.empty")}</td></tr>`;
+}
+
+function openKeyModal() {
+  const form = $("#keyForm");
+  form.reset();
+  $("#keyModal").hidden = false;
+  setTimeout(() => form.elements.name.focus(), 50);
+}
+
+async function createKey(event) {
+  event.preventDefault();
+  const name = $("#keyForm").elements.name.value.trim();
+  await guard($("#saveKeyBtn"), async () => {
+    const created = await api("/api/admin/api-keys", { method: "POST", json: { name } });
+    state.newKey = created.key;
+    $("#keyModal").hidden = true;
+    toast(t("adm.ai.created"));
+    await loadKeys();
+    $("#newKeyBox").scrollIntoView({ block: "center" });
+  });
+}
+
+async function deleteKey(event) {
+  const button = event.target.closest("button[data-id]");
+  const key = button && state.keys.find((item) => item.id === Number(button.dataset.id));
+  if (!key || !confirm(t("adm.ai.deleteConfirm", { name: key.name }))) return;
+  await guard(button, async () => {
+    await api(`/api/admin/api-keys/${key.id}`, { method: "DELETE" });
+    state.newKey = "";
+    toast(t("adm.ai.deleted"));
+    await loadKeys();
+  });
+}
+
+async function copyText(element) {
+  try {
+    await navigator.clipboard.writeText(element.textContent);
+    toast(t("adm.ai.copied"));
+  } catch {
+    toast(t("adm.ai.copyFailed"), "error");
+  }
 }
 
 // ------------------------------------------------------------------ overview
@@ -1073,6 +1203,10 @@ function bindEvents() {
   $("#newProjectBtn").addEventListener("click", () => openProjectModal());
   $("#projectForm").addEventListener("submit", saveProject);
   $("#projectTable").addEventListener("click", handleProjectAction);
+  $("#newKeyBtn").addEventListener("click", openKeyModal);
+  $("#keyForm").addEventListener("submit", createKey);
+  $("#keyTable").addEventListener("click", deleteKey);
+  $$("[data-copy]").forEach((button) => button.addEventListener("click", () => copyText($(`#${button.dataset.copy}`))));
   $("#newUserBtn").addEventListener("click", openUserModal);
   $("#createUserBtn").addEventListener("click", createUser);
   $$("[data-close]").forEach((button) =>
@@ -1125,7 +1259,7 @@ function bindEvents() {
     loadLogs();
   });
   document.addEventListener("keydown", (event) => {
-    if (event.key === "Escape") $("#userModal").hidden = $("#projectModal").hidden = true;
+    if (event.key === "Escape") $("#userModal").hidden = $("#projectModal").hidden = $("#keyModal").hidden = true;
   });
   window.addEventListener("hashchange", () => {
     const section = location.hash.slice(1);
@@ -1151,7 +1285,7 @@ async function boot() {
   document.body.classList.remove("booting");
   bindEvents();
   const initial = location.hash.slice(1);
-  showSection(["overview", "projects", "users", "storage", "terms", "system", "logs"].includes(initial) ? initial : "overview");
+  showSection(["overview", "projects", "users", "storage", "ai", "terms", "system", "logs"].includes(initial) ? initial : "overview");
   if (initial !== "overview") loadOverview();
 }
 

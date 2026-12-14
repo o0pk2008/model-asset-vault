@@ -235,6 +235,17 @@ SCHEMA = [
         updated_at TEXT NOT NULL DEFAULT ''
     )
     """,
+    f"""
+    CREATE TABLE IF NOT EXISTS api_keys (
+        id {ID_COLUMN},
+        name TEXT NOT NULL,
+        key_hash TEXT NOT NULL UNIQUE,
+        hint TEXT NOT NULL DEFAULT '',
+        created_by INTEGER,
+        created_at TEXT NOT NULL,
+        last_used_at TEXT
+    )
+    """,
     "CREATE INDEX IF NOT EXISTS idx_assets_updated ON assets (updated_at)",
     "CREATE INDEX IF NOT EXISTS idx_audit_created ON audit_logs (created_at)",
 ]
