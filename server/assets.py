@@ -9,7 +9,7 @@ from flask import Blueprint, abort, g, jsonify, redirect, request, send_file
 from . import config, storage
 from .audit import log_action
 from .auth import ApiError, body, has_perm, login_required, permission_required
-from .db import IS_PG, get_db
+from .db import FILE_KEY_COLUMNS, IS_PG, get_db
 from .projects import default_project_id, require_project
 
 bp = Blueprint("assets", __name__, url_prefix="/api")
@@ -51,10 +51,11 @@ def can_edit_asset(user: dict, asset: dict) -> str | None:
 
 def asset_to_dict(row: dict) -> dict:
     cfg = storage_cfg()
-    data = {k: v for k, v in row.items() if not k.endswith("_key")}
+    data = {k: v for k, v in row.items() if not k.endswith("_key") and not k.startswith("task_")}
     data["glb_size"] = int(data.get("glb_size") or 0)
-    for field in FILE_FIELDS:
+    for field in (*FILE_FIELDS, "enhanced"):
         data[f"{field}_url"] = storage.file_url(cfg, row.get(f"{field}_key"))
+    data["ai_task"] = task_state(row)
     data["has_glb"] = bool(row.get("glb_key"))
     data["has_opt"] = bool(row.get("glb_opt_key")) and data["has_glb"]
     data["glb_opt_url"] = storage.file_url(cfg, row.get("glb_opt_key")) if data["has_opt"] else ""
@@ -64,6 +65,28 @@ def asset_to_dict(row: dict) -> dict:
     data["edit_scope"] = access or ""
     data["can_delete"] = has_perm(g.user, "delete")
     return data
+
+
+def task_state(row: dict) -> dict | None:
+    """Where an AI production task stands, for the asset list and details."""
+    if row.get("status") != "待制作" or row.get("deleted_at"):
+        return None
+    if row.get("task_key_id") and (row.get("task_expires_at") or "") > config.now_text():
+        if "api_key_names" not in g:
+            g.api_key_names = {r["id"]: r["name"] for r in get_db().all("SELECT id, name FROM api_keys")}
+        return {
+            "state": "claimed",
+            "by": g.api_key_names.get(row["task_key_id"], ""),
+            "expires_at": row["task_expires_at"],
+        }
+    if row.get("task_error"):
+        return {
+            "state": "failed" if row.get("task_failed") else "error",
+            "error": row["task_error"],
+            "at": row.get("task_error_at") or "",
+            "attempts": int(row.get("task_attempts") or 0),
+        }
+    return None
 
 
 def get_asset(asset_id: int, *, trashed: bool = False, lock: bool = False) -> dict | None:
@@ -114,8 +137,8 @@ def resolve_file(cfg: dict, field: str, value, existing: dict | None) -> tuple[s
     if not storage.key_matches_kind(cfg, key, field):
         raise ApiError("文件参数无效")
     clash = get_db().one(
-        "SELECT id FROM assets WHERE photo_key = ? OR screenshot_key = ? OR glb_key = ? OR glb_opt_key = ?",
-        (key, key, key, key),
+        f"SELECT id FROM assets WHERE {' OR '.join(f'{column} = ?' for column in FILE_KEY_COLUMNS)}",
+        [key] * len(FILE_KEY_COLUMNS),
     )
     if clash:
         raise ApiError("文件参数无效")
@@ -525,7 +548,7 @@ def batch_set_method():
 COPY_COLUMNS = (
     "name, code, category, status, tags, description, creator, maker, photo_key, photo_name, "
     "screenshot_key, screenshot_name, glb_key, glb_name, glb_size, method, ai_tool, completed_at, "
-    "glb_opt_key, glb_opt_size, glb_opt_at, tri_before, tri_after"
+    "glb_opt_key, glb_opt_size, glb_opt_at, tri_before, tri_after, enhanced_key, enhanced_name"
 )
 
 
@@ -715,7 +738,7 @@ def purge_asset(asset_id: int):
         existing = get_asset(asset_id, trashed=True, lock=True)
         if existing is None:  # Another request finished the purge.
             return jsonify({"success": True})
-    keys = [existing[f"{field}_key"] for field in FILE_FIELDS] + [existing["glb_opt_key"]]
+    keys = [existing[column] for column in FILE_KEY_COLUMNS]
     try:
         storage.delete_unreferenced(db, storage_cfg(), keys, exclude_id=asset_id, strict=True)
     except storage.StorageError as error:

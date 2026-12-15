@@ -10,7 +10,7 @@ import json
 
 from flask import Blueprint, current_app, g, jsonify, request
 
-from . import ai
+from . import ai, tasks
 from .auth import ApiError
 from .db import get_db
 
@@ -28,6 +28,17 @@ images: you compare the pictures yourself. To find the model that matches a pict
 without a query: some models have no tags.
 4. Call view_models with up to 6 candidate IDs and compare shape, proportions, colour, material and details.
 5. Call get_download_link for the model you chose. If none really matches, say so instead of forcing a match."""
+
+PRODUCE_INSTRUCTIONS = """
+
+This API key may also make models for pending tasks (待制作):
+1. list_pending_tasks shows tasks nobody is working on. get_task_detail shows the reference photo and the requirements.
+2. claim_task before you start, so no other AI makes the same model. A claim lasts 2 hours; claim again to renew it.
+3. Make an enhanced high-resolution version of the photo, then the GLB model.
+4. upload_enhanced_image and upload_glb each return a signed upload form; send the file with it (a curl line is included).
+5. complete_task saves the uploaded files and marks the asset 已完成. The GLB is required, the enhanced image is optional.
+6. If you cannot finish, call report_task_error with the reason. retryable=false only when the task can never work, \
+e.g. the photo shows no usable object. This releases the task."""
 
 
 def _text(data) -> dict:
@@ -68,9 +79,61 @@ def get_download_link(args: dict) -> list[dict]:
     return [_text(ai.model_download(args.get("id"), args.get("version") or "optimized"))]
 
 
-def _tool(function, title: str, description: str, properties: dict, required: tuple = ()) -> dict:
+def list_pending_tasks(args: dict) -> list[dict]:
+    return [
+        _text(
+            tasks.list_tasks(
+                args.get("project_id"),
+                args.get("page"),
+                bool(args.get("include_claimed")),
+                bool(args.get("include_failed")),
+            )
+        )
+    ]
+
+
+def get_task_detail(args: dict) -> list[dict]:
+    info, row = tasks.task_detail(args.get("id"))
+    content = [_text(info)]
+    image = ai._open_fitted(ai.storage_cfg(), row["photo_key"], TASK_PHOTO_SIZE)
+    if image is not None:
+        content.append(_image(ai._jpeg(image)))
+    return content
+
+
+def claim_task(args: dict) -> list[dict]:
+    return [_text(tasks.claim(args.get("id")))]
+
+
+def upload_enhanced_image(args: dict) -> list[dict]:
+    return [_text(tasks.upload_link(args.get("id"), "enhanced", args.get("filename")))]
+
+
+def upload_glb(args: dict) -> list[dict]:
+    return [_text(tasks.upload_link(args.get("id"), "glb", args.get("filename")))]
+
+
+def complete_task(args: dict) -> list[dict]:
+    return [_text(tasks.complete(args.get("id"), args.get("ai_tool")))]
+
+
+def report_task_error(args: dict) -> list[dict]:
+    return [_text(tasks.report_error(args.get("id"), args.get("reason"), args.get("retryable", True)))]
+
+
+TASK_PHOTO_SIZE = 1024
+
+
+def _tool(
+    function, title: str, description: str, properties: dict, required: tuple = (), *, produce: bool = False,
+    idempotent: bool = False,
+) -> dict:
+    annotations = {"readOnlyHint": not produce, "openWorldHint": False}
+    if produce:
+        annotations.update(destructiveHint=False, idempotentHint=idempotent)
     return {
         "function": function,
+        "produce": produce,
         "definition": {
             "name": function.__name__,
             "title": title,
@@ -81,10 +144,12 @@ def _tool(function, title: str, description: str, properties: dict, required: tu
                 "required": list(required),
                 "additionalProperties": False,
             },
-            "annotations": {"readOnlyHint": True, "openWorldHint": False},
+            "annotations": annotations,
         },
     }
 
+
+TASK_ID = {"id": {"type": "integer", "description": "Task ID (the asset ID) from list_pending_tasks."}}
 
 _TOOL_LIST = [
     _tool(
@@ -148,6 +213,79 @@ _TOOL_LIST = [
         },
         ("id",),
     ),
+    _tool(
+        list_pending_tasks,
+        "待制作任务列表",
+        "List pending assets that still need a 3D model, oldest first. By default only tasks nobody else is "
+        "working on and that have not failed for good.",
+        {
+            "project_id": {"type": "integer", "description": "Only tasks of this project space (IDs from get_library)."},
+            "page": {"type": "integer", "minimum": 1, "description": f"Page number; {tasks.PAGE_SIZE} tasks per page."},
+            "include_claimed": {"type": "boolean", "description": "Also list tasks another AI is working on."},
+            "include_failed": {"type": "boolean", "description": "Also list tasks marked as failed for good."},
+        },
+        produce=True,
+        idempotent=True,
+    ),
+    _tool(
+        get_task_detail,
+        "任务详情",
+        "Show one task: its reference photo (also as a full-size photo_url), asset ID, name and requirements.",
+        TASK_ID,
+        ("id",),
+        produce=True,
+        idempotent=True,
+    ),
+    _tool(
+        claim_task,
+        "领取任务",
+        f"Claim a task before working on it, so no other AI makes the same model. The claim lasts "
+        f"{tasks.CLAIM_HOURS} hours; call again to renew it.",
+        TASK_ID,
+        ("id",),
+        produce=True,
+        idempotent=True,
+    ),
+    _tool(
+        upload_enhanced_image,
+        "上传高清处理图",
+        "Get a signed form to upload the enhanced high-resolution image of a claimed task (png, jpg, webp). "
+        "It is saved when you call complete_task.",
+        {**TASK_ID, "filename": {"type": "string", "description": "File name with extension, e.g. enhanced.png."}},
+        ("id", "filename"),
+        produce=True,
+    ),
+    _tool(
+        upload_glb,
+        "上传 GLB",
+        "Get a signed form to upload the GLB model of a claimed task. It is saved when you call complete_task.",
+        {**TASK_ID, "filename": {"type": "string", "description": "File name ending in .glb."}},
+        ("id", "filename"),
+        produce=True,
+    ),
+    _tool(
+        complete_task,
+        "完成任务",
+        "Save the uploaded GLB (required) and enhanced image (optional) to the asset and mark it 已完成.",
+        {**TASK_ID, "ai_tool": {"type": "string", "description": "The tool or model that made the GLB, e.g. Hunyuan3D."}},
+        ("id",),
+        produce=True,
+    ),
+    _tool(
+        report_task_error,
+        "报告失败",
+        "Record why a claimed task failed and release it. Uploaded files that were not handed in are dropped.",
+        {
+            **TASK_ID,
+            "reason": {"type": "string", "description": "What went wrong, in a sentence or two."},
+            "retryable": {
+                "type": "boolean",
+                "description": "true (default) if trying again later may work; false if the task can never work.",
+            },
+        },
+        ("id", "reason"),
+        produce=True,
+    ),
 ]
 TOOLS = {tool["definition"]["name"]: tool for tool in _TOOL_LIST}
 
@@ -161,9 +299,13 @@ class RpcError(Exception):
         self.message = message
 
 
+def _can_produce() -> bool:
+    return g.user.get("key_scope") == "produce"
+
+
 def _call_tool(params: dict) -> dict:
     tool = TOOLS.get(str(params.get("name")))
-    if tool is None:
+    if tool is None or (tool["produce"] and not _can_produce()):
         raise RpcError(-32602, f"Unknown tool: {params.get('name')}")
     args = params.get("arguments") or {}
     if not isinstance(args, dict):
@@ -182,12 +324,12 @@ def _dispatch(method: str, params: dict) -> dict:
             "protocolVersion": wanted if wanted in PROTOCOL_VERSIONS else PROTOCOL_VERSIONS[0],
             "capabilities": {"tools": {"listChanged": False}},
             "serverInfo": {"name": "polymodel-vault", "title": "POLYMODEL-Vault", "version": "1.0.0"},
-            "instructions": INSTRUCTIONS,
+            "instructions": INSTRUCTIONS + (PRODUCE_INSTRUCTIONS if _can_produce() else ""),
         }
     if method == "ping":
         return {}
     if method == "tools/list":
-        return {"tools": [tool["definition"] for tool in _TOOL_LIST]}
+        return {"tools": [tool["definition"] for tool in _TOOL_LIST if _can_produce() or not tool["produce"]]}
     if method == "tools/call":
         return _call_tool(params)
     raise RpcError(-32601, f"Method not found: {method}")

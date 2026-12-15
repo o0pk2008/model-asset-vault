@@ -618,7 +618,7 @@ function renderTable() {
             <div class="category-text">${item.category ? termHtml(item.category) : `<span class="muted">${t("table.uncategorized")}</span>`}</div>
             ${tags.length ? `<div class="tag-list">${tags.map((tag) => `<span class="tag"${termLabel(tag) !== tag ? ` title="${escapeHtml(tag)}"` : ""}>${escapeHtml(termLabel(tag))}</span>`).join("")}</div>` : ""}
           </td>
-          <td><div class="status-stack">${methodBadge(item.method)}<span class="status-chip" data-status="${escapeHtml(item.status)}">${escapeHtml(I18N.status(item.status))}</span></div></td>
+          <td><div class="status-stack">${methodBadge(item.method)}<span class="status-chip" data-status="${escapeHtml(item.status)}">${escapeHtml(I18N.status(item.status))}</span></div>${aiTaskNote(item)}</td>
           <td>
             ${
               item.glb_url
@@ -694,7 +694,7 @@ function renderCards() {
             <div class="card-meta">${item.code ? escapeHtml(item.code) : t("table.unnumbered")} · ${formatBytes(item.has_opt ? item.glb_opt_size : item.glb_size)}${projectName(item) ? ` · ${escapeHtml(projectName(item))}` : ""}</div>
             ${optBadge(item)}
             <div class="card-row">
-              <span class="status-stack">${methodBadge(item.method)}<span class="status-chip" data-status="${escapeHtml(item.status)}">${escapeHtml(I18N.status(item.status))}</span></span>
+              <span class="status-stack">${methodBadge(item.method)}<span class="status-chip" data-status="${escapeHtml(item.status)}">${escapeHtml(I18N.status(item.status))}</span></span>${aiTaskNote(item)}
               <span class="card-time">${escapeHtml(item.updated_at || "")}</span>
             </div>
             ${tags.length ? `<div class="tag-list">${tags.map((tag) => `<span class="tag"${termLabel(tag) !== tag ? ` title="${escapeHtml(tag)}"` : ""}>${escapeHtml(termLabel(tag))}</span>`).join("")}</div>` : ""}
@@ -1301,6 +1301,19 @@ async function saveAsset() {
   }
 }
 
+function aiTaskText(task) {
+  if (task.state === "claimed") return t("aiTask.claimedBy", { name: task.by || "AI", time: task.expires_at });
+  const label = t(task.state === "failed" ? "aiTask.failed" : "aiTask.error");
+  return `${label}：${t("aiTask.errorDetail", { error: task.error, time: task.at, n: task.attempts })}`;
+}
+
+function aiTaskNote(item) {
+  const task = item.ai_task;
+  if (!task) return "";
+  const key = task.state === "claimed" ? "aiTask.claimed" : task.state === "failed" ? "aiTask.failed" : "aiTask.error";
+  return `<div class="ai-task-note" data-state="${escapeHtml(task.state)}" title="${escapeHtml(aiTaskText(task))}">${t(key)}</div>`;
+}
+
 function openDetail(id) {
   const asset = state.items.find((item) => item.id === id);
   if (!asset) {
@@ -1341,6 +1354,7 @@ function openDetail(id) {
       <div class="info-row"><span>${t("detail.category")}</span><span>${escapeHtml(asset.category ? termLabel(asset.category) : t("table.uncategorized"))}</span></div>
       <div class="info-row"><span>${t("table.status")}</span><span>${escapeHtml(I18N.status(asset.status))}</span></div>
       <div class="info-row"><span>${t("method.label")}</span><span>${methodBadge(asset.method)} ${escapeHtml(t(`method.${METHODS.includes(asset.method) ? asset.method : "ai"}`))}</span></div>
+      ${asset.ai_task ? `<div class="info-row"><span>${t("detail.aiTask")}</span><span>${escapeHtml(aiTaskText(asset.ai_task))}</span></div>` : ""}
       ${asset.ai_tool ? `<div class="info-row"><span>${t("detail.aiTool")}</span><span>${escapeHtml(asset.ai_tool)}</span></div>` : ""}
       <div class="info-row"><span>${t("detail.creator")}</span><span>${escapeHtml(asset.creator || t("common.unknown"))}</span></div>
       <div class="info-row"><span>${t("detail.maker")}</span><span>${escapeHtml(asset.maker || t("common.unknown"))}</span></div>
@@ -1353,10 +1367,11 @@ function openDetail(id) {
     </div>
     <div class="info-desc"><h4>${t("detail.description")}</h4><p>${escapeHtml(asset.description || t("detail.noDescription"))}</p></div>
     ${
-      asset.photo_url || asset.screenshot_url
+      asset.photo_url || asset.screenshot_url || asset.enhanced_url
         ? `<div class="detail-images">${[
-            asset.photo_url ? `<img src="${escapeHtml(asset.photo_url)}" alt="${t("editor.photo")}">` : "",
-            asset.screenshot_url ? `<img src="${escapeHtml(asset.screenshot_url)}" alt="${t("editor.screenshot")}">` : "",
+            asset.photo_url ? `<img src="${escapeHtml(asset.photo_url)}" alt="${t("editor.photo")}" title="${t("editor.photo")}">` : "",
+            asset.enhanced_url ? `<img src="${escapeHtml(asset.enhanced_url)}" alt="${t("detail.enhanced")}" title="${t("detail.enhanced")}">` : "",
+            asset.screenshot_url ? `<img src="${escapeHtml(asset.screenshot_url)}" alt="${t("editor.screenshot")}" title="${t("editor.screenshot")}">` : "",
           ].join("")}</div>`
         : ""
     }`;

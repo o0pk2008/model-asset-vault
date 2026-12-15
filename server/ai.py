@@ -27,7 +27,9 @@ bp = Blueprint("ai", __name__, url_prefix="/api")
 KEY_PREFIX = "mvk_"
 KEY_NAME_LIMIT = 60
 # API keys are accepted only here. The local file route exists in development only.
-KEY_PATHS = ("/api/ai/", "/api/mcp", "/api/local-storage/files/")
+KEY_PATHS = ("/api/ai/", "/api/mcp", "/api/local-storage/files/", "/api/local-storage/upload")
+# read: search, view and download models. produce: also take production tasks and upload their results.
+KEY_SCOPES = ("read", "produce")
 
 PAGE_SIZE = 24
 MAX_TERMS = 12
@@ -47,14 +49,15 @@ def is_key_request() -> bool:
 
 
 def load_key_user() -> None:
-    """Sign the request in as the API key: it can read and download, nothing else."""
+    """Sign the request in as the API key. It never gets the create/edit/delete rights of a user:
+    a produce key may only change pending tasks through server/tasks.py."""
     g.user = None
     scheme, _, token = request.headers.get("Authorization", "").partition(" ")
     token = token.strip()
     if scheme.lower() != "bearer" or not token.startswith(KEY_PREFIX):
         return
     db = get_db()
-    row = db.one("SELECT id, name, last_used_at FROM api_keys WHERE key_hash = ?", (hash_key(token),))
+    row = db.one("SELECT id, name, scope, last_used_at FROM api_keys WHERE key_hash = ?", (hash_key(token),))
     if row is None:
         return
     now = config.now_text()
@@ -69,30 +72,36 @@ def load_key_user() -> None:
         "can_create": 0,
         "can_edit": 0,
         "can_delete": 0,
+        "key_id": row["id"],
+        "key_scope": row["scope"] if row["scope"] in KEY_SCOPES else "read",
     }
 
 
 @bp.get("/admin/api-keys")
 @admin_required
 def list_keys():
-    rows = get_db().all("SELECT id, name, hint, created_at, last_used_at FROM api_keys ORDER BY id DESC")
+    rows = get_db().all("SELECT id, name, scope, hint, created_at, last_used_at FROM api_keys ORDER BY id DESC")
     return jsonify({"items": rows})
 
 
 @bp.post("/admin/api-keys")
 @admin_required
 def create_key():
-    name = str(body().get("name") or "").strip()[:KEY_NAME_LIMIT]
+    data = body()
+    name = str(data.get("name") or "").strip()[:KEY_NAME_LIMIT]
     if not name:
         raise ApiError("请填写密钥名称")
+    scope = str(data.get("scope") or "read")
+    if scope not in KEY_SCOPES:
+        raise ApiError("密钥权限无效")
     key = KEY_PREFIX + secrets.token_urlsafe(32)
     key_id = get_db().insert(
-        "INSERT INTO api_keys (name, key_hash, hint, created_by, created_at) VALUES (?, ?, ?, ?, ?)",
-        (name, hash_key(key), f"{key[:8]}…{key[-4:]}", g.user["id"], config.now_text()),
+        "INSERT INTO api_keys (name, scope, key_hash, hint, created_by, created_at) VALUES (?, ?, ?, ?, ?, ?)",
+        (name, scope, hash_key(key), f"{key[:8]}…{key[-4:]}", g.user["id"], config.now_text()),
     )
-    log_action("admin.api_key_create", f"api_key:{key_id}", name)
+    log_action("admin.api_key_create", f"api_key:{key_id}", f"{name} ({'制作' if scope == 'produce' else '只读'})")
     # The only time the full key is ever returned; the database keeps just its hash.
-    return jsonify({"id": key_id, "name": name, "key": key}), 201
+    return jsonify({"id": key_id, "name": name, "scope": scope, "key": key}), 201
 
 
 @bp.delete("/admin/api-keys/<int:key_id>")
@@ -102,6 +111,9 @@ def delete_key(key_id: int):
     row = db.one("SELECT name FROM api_keys WHERE id = ?", (key_id,))
     if row is None:
         raise ApiError("密钥不存在", 404)
+    from .tasks import release_key_tasks
+
+    release_key_tasks(key_id)
     db.execute("DELETE FROM api_keys WHERE id = ?", (key_id,))
     log_action("admin.api_key_delete", f"api_key:{key_id}", row["name"])
     return jsonify({"success": True})
@@ -443,6 +455,24 @@ def openapi():
             }
         }
 
+    def post(name: str, summary: str, properties: dict | None = None, required: tuple = ()) -> dict:
+        operation_body = {
+            "operationId": name,
+            "summary": summary + " (needs an API key with the produce scope)",
+            "parameters": [task_id],
+            "responses": {"200": {"description": "OK", "content": {"application/json": {"schema": {"type": "object"}}}}},
+        }
+        if properties:
+            operation_body["requestBody"] = {
+                "required": bool(required),
+                "content": {
+                    "application/json": {
+                        "schema": {"type": "object", "properties": properties, "required": list(required)}
+                    }
+                },
+            }
+        return {"post": operation_body}
+
     def query(name: str, description: str, kind: str = "string", **extra) -> dict:
         return {"name": name, "in": "query", "description": description, "schema": {"type": kind, **extra}}
 
@@ -456,6 +486,13 @@ def openapi():
         query("page", f"Page number, {PAGE_SIZE} models per page.", "integer", minimum=1),
     )
     model_id = {"name": "id", "in": "path", "required": True, "schema": {"type": "integer"}}
+    task_id = {"name": "id", "in": "path", "required": True, "schema": {"type": "integer"}, "description": "Task (asset) ID"}
+    task_list = (
+        query("project_id", "Only tasks of this project space.", "integer"),
+        query("page", "Page number, 24 tasks per page.", "integer", minimum=1),
+        query("include_claimed", "1 also lists tasks another AI is working on.", enum=["1"]),
+        query("include_failed", "1 also lists tasks marked as failed for good.", enum=["1"]),
+    )
     download = (
         model_id,
         query("version", "optimized (default) has fewer triangles; the original is returned when there is none.",
@@ -489,6 +526,30 @@ def openapi():
                 ),
                 "/api/ai/models/{id}/download": operation(
                     "getDownloadLink", "Temporary download link of the GLB file", download
+                ),
+                "/api/ai/tasks": operation(
+                    "listPendingTasks", "Pending assets that still need a model (needs the produce scope)", task_list
+                ),
+                "/api/ai/tasks/{id}": operation(
+                    "getTaskDetail", "Reference photo link, name and requirements of one task (produce scope)", (task_id,)
+                ),
+                "/api/ai/tasks/{id}/claim": post("claimTask", "Claim the task for 2 hours; claim again to renew"),
+                "/api/ai/tasks/{id}/uploads": post(
+                    "getUploadForm",
+                    "Signed form to upload the GLB or the enhanced image; send it as multipart/form-data, file last",
+                    {"kind": {"type": "string", "enum": ["glb", "enhanced"]}, "filename": {"type": "string"}},
+                    ("kind", "filename"),
+                ),
+                "/api/ai/tasks/{id}/complete": post(
+                    "completeTask",
+                    "Save the uploaded files to the asset and mark it 已完成",
+                    {"ai_tool": {"type": "string", "description": "Tool or model that made the GLB"}},
+                ),
+                "/api/ai/tasks/{id}/error": post(
+                    "reportTaskError",
+                    "Record why the task failed and release it",
+                    {"reason": {"type": "string"}, "retryable": {"type": "boolean", "default": True}},
+                    ("reason",),
                 ),
             },
         }

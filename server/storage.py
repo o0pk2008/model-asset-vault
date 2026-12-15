@@ -31,6 +31,7 @@ DEFAULT_URL_EXPIRES = 12 * 3600
 KIND_EXTENSIONS = {
     "photo": config.IMAGE_EXTENSIONS,
     "screenshot": config.IMAGE_EXTENSIONS,
+    "enhanced": config.IMAGE_EXTENSIONS,
     "glb": config.MODEL_EXTENSIONS,
 }
 CONTENT_TYPES = {
@@ -321,13 +322,15 @@ def delete_unreferenced(
     Assets copied between project spaces share their files, so replacing or purging
     one of them must not take the files away from the others.
     """
+    from .db import FILE_KEY_COLUMNS
+
+    uses = " OR ".join(f"{column} = ?" for column in FILE_KEY_COLUMNS)
     unused = [
         key
         for key in dict.fromkeys(key for key in keys if key)
         if not db.one(
-            "SELECT id FROM assets WHERE id != ? AND "
-            "(photo_key = ? OR screenshot_key = ? OR glb_key = ? OR glb_opt_key = ?) LIMIT 1",
-            (exclude_id, key, key, key, key),
+            f"SELECT id FROM assets WHERE id != ? AND ({uses}) LIMIT 1",
+            (exclude_id, *[key] * len(FILE_KEY_COLUMNS)),
         )
     ]
     delete_objects(cfg, unused, strict=strict)

@@ -264,7 +264,29 @@ COLUMN_MIGRATIONS = [
     ("assets", "deleted_at", "TEXT"),
     ("assets", "purge_started", "INTEGER NOT NULL DEFAULT 0"),
     ("assets", "project_id", "INTEGER"),
+    # 高清处理图: the reference photo enhanced by an AI before it built the model.
+    ("assets", "enhanced_key", "TEXT"),
+    ("assets", "enhanced_name", "TEXT"),
+    # AI production tasks (server/tasks.py). A claim is a lease that runs out on its own.
+    ("assets", "task_key_id", "INTEGER"),
+    ("assets", "task_claimed_at", "TEXT"),
+    ("assets", "task_expires_at", "TEXT"),
+    ("assets", "task_upload_glb", "TEXT"),
+    ("assets", "task_upload_glb_name", "TEXT"),
+    ("assets", "task_upload_enhanced", "TEXT"),
+    ("assets", "task_upload_enhanced_name", "TEXT"),
+    ("assets", "task_attempts", "INTEGER NOT NULL DEFAULT 0"),
+    ("assets", "task_error", "TEXT NOT NULL DEFAULT ''"),
+    ("assets", "task_error_at", "TEXT"),
+    ("assets", "task_failed", "INTEGER NOT NULL DEFAULT 0"),
+    # read: search and download. produce: also take tasks and upload results.
+    ("api_keys", "scope", "TEXT NOT NULL DEFAULT 'read'"),
 ]
+
+# Every column that may hold a stored file. A file is deleted only when none of them uses it.
+FILE_KEY_COLUMNS = (
+    "photo_key", "screenshot_key", "glb_key", "glb_opt_key", "enhanced_key", "task_upload_glb", "task_upload_enhanced",
+)
 
 # Everything created before 项目空间 existed belongs to this one.
 FIRST_PROJECT_NAME = "STC项目"

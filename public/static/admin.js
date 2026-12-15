@@ -26,7 +26,13 @@ I18N.extend({
     "adm.projects.created": "项目空间已创建",
     "adm.projects.deleted": "项目空间已删除",
     "adm.nav.ai": "AI 接入",
-    "adm.ai.desc": "让你自己的 AI 工具通过 MCP 或接口搜索资产库、看图对比并下载模型。平台本身不运行 AI，密钥只能查看和下载，不能修改资产。",
+    "adm.ai.desc": "让你自己的 AI 工具通过 MCP 或接口搜索资产库、看图对比并下载模型。平台本身不运行 AI。只读密钥只能查看和下载；模型制作密钥还能领取待制作任务并提交成果。",
+    "adm.ai.colScope": "权限",
+    "adm.ai.scope": "权限",
+    "adm.ai.scopeRead": "只读",
+    "adm.ai.scopeReadDesc": "搜索、看图对比和下载模型。",
+    "adm.ai.scopeProduce": "模型制作",
+    "adm.ai.scopeProduceDesc": "另外可以领取待制作任务、上传高清处理图和 GLB、标记完成或报告失败。不能新建、编辑或删除其他资产。",
     "adm.ai.new": "新建密钥",
     "adm.ai.create": "创建",
     "adm.ai.keyName": "名称（写明给哪个 AI 工具用）",
@@ -239,7 +245,13 @@ I18N.extend({
     "adm.projects.created": "Project space created",
     "adm.projects.deleted": "Project space deleted",
     "adm.nav.ai": "AI access",
-    "adm.ai.desc": "Let your own AI tools search the library, compare pictures and download models through MCP or HTTP. The platform runs no AI itself, and keys can only view and download.",
+    "adm.ai.desc": "Let your own AI tools search the library, compare pictures and download models through MCP or HTTP. The platform runs no AI itself. Read-only keys can only view and download; production keys can also take pending tasks and hand in results.",
+    "adm.ai.colScope": "Access",
+    "adm.ai.scope": "Access",
+    "adm.ai.scopeRead": "Read only",
+    "adm.ai.scopeReadDesc": "Search, compare pictures and download models.",
+    "adm.ai.scopeProduce": "Model production",
+    "adm.ai.scopeProduceDesc": "Also take pending tasks, upload the enhanced image and GLB, mark tasks done or report failures. Cannot create, edit or delete other assets.",
     "adm.ai.new": "New key",
     "adm.ai.create": "Create",
     "adm.ai.keyName": "Name (which AI tool will use it)",
@@ -751,13 +763,14 @@ async function loadKeys() {
           (key) => `<tr>
       <td><strong>${escapeHtml(key.name)}</strong></td>
       <td><code>${escapeHtml(key.hint)}</code></td>
+      <td>${t(key.scope === "produce" ? "adm.ai.scopeProduce" : "adm.ai.scopeRead")}</td>
       <td class="muted">${escapeHtml(key.created_at)}</td>
       <td class="muted">${escapeHtml(key.last_used_at || t("adm.ai.neverUsed"))}</td>
       <td><div class="row-btns"><button type="button" class="btn btn-mini btn-danger-text" data-id="${key.id}">${t("common.delete")}</button></div></td>
     </tr>`
         )
         .join("")
-    : `<tr><td colspan="5" class="empty">${t("adm.ai.empty")}</td></tr>`;
+    : `<tr><td colspan="6" class="empty">${t("adm.ai.empty")}</td></tr>`;
 }
 
 function openKeyModal() {
@@ -769,9 +782,11 @@ function openKeyModal() {
 
 async function createKey(event) {
   event.preventDefault();
-  const name = $("#keyForm").elements.name.value.trim();
+  const form = $("#keyForm");
+  const name = form.elements.name.value.trim();
+  const scope = form.elements.scope.value || "read";
   await guard($("#saveKeyBtn"), async () => {
-    const created = await api("/api/admin/api-keys", { method: "POST", json: { name } });
+    const created = await api("/api/admin/api-keys", { method: "POST", json: { name, scope } });
     state.newKey = created.key;
     $("#keyModal").hidden = true;
     toast(t("adm.ai.created"));

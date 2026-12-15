@@ -188,7 +188,7 @@
       <!-- AI access -->
       <section class="admin-section" data-panel="ai" hidden>
         <h2 data-i18n="adm.nav.ai">AI 接入</h2>
-        <p class="section-desc" data-i18n="adm.ai.desc">让你自己的 AI 工具通过 MCP 或接口搜索资产库、看图对比并下载模型。平台本身不运行 AI，密钥只能查看和下载，不能修改资产。</p>
+        <p class="section-desc" data-i18n="adm.ai.desc">让你自己的 AI 工具通过 MCP 或接口搜索资产库、看图对比并下载模型。平台本身不运行 AI，只读密钥只能查看和下载；模型制作密钥还能领取待制作任务并提交成果。</p>
         <div class="admin-toolbar">
           <span style="flex:1"></span>
           <button class="btn btn-primary" id="newKeyBtn" type="button"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span data-i18n="adm.ai.new">新建密钥</span></button>
@@ -199,6 +199,7 @@
               <tr>
                 <th data-i18n="adm.ai.colName">名称</th>
                 <th data-i18n="adm.ai.colKey">密钥</th>
+                <th data-i18n="adm.ai.colScope">权限</th>
                 <th data-i18n="adm.projects.colCreated">创建时间</th>
                 <th data-i18n="adm.ai.colUsed">最近使用</th>
                 <th data-i18n="table.actions">操作</th>
@@ -353,6 +354,13 @@
       </div>
       <form class="help-body form-grid" id="keyForm">
         <label class="field field-wide"><span><span data-i18n="adm.ai.keyName">名称（写明给哪个 AI 工具用）</span> <em>*</em></span><input name="name" required maxlength="60" autocomplete="off"></label>
+        <div class="field field-wide">
+          <span data-i18n="adm.ai.scope">权限</span>
+          <div class="radio-list">
+            <label><input type="radio" name="scope" value="read" checked><div><strong data-i18n="adm.ai.scopeRead">只读</strong><small data-i18n="adm.ai.scopeReadDesc">搜索、看图对比和下载模型。</small></div></label>
+            <label><input type="radio" name="scope" value="produce"><div><strong data-i18n="adm.ai.scopeProduce">模型制作</strong><small data-i18n="adm.ai.scopeProduceDesc">另外可以领取待制作任务、上传高清处理图和 GLB、标记完成或报告失败。不能新建、编辑或删除其他资产。</small></div></label>
+          </div>
+        </div>
       </form>
       <div class="detail-footer">
         <button class="btn btn-secondary" type="button" data-close="keyModal" data-i18n="common.cancel">取消</button>

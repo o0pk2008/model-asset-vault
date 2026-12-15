@@ -19,7 +19,7 @@ from .auth import (
     validate_password,
     validate_username,
 )
-from .db import IS_PG, get_db, set_setting
+from .db import FILE_KEY_COLUMNS, IS_PG, get_db, set_setting
 
 bp = Blueprint("admin", __name__, url_prefix="/api/admin")
 
@@ -283,7 +283,7 @@ def storage_cors():
 
 
 def _referenced_keys() -> set[str]:
-    rows = get_db().all("SELECT photo_key, screenshot_key, glb_key, glb_opt_key FROM assets")
+    rows = get_db().all(f"SELECT {', '.join(FILE_KEY_COLUMNS)} FROM assets")
     return {value for row in rows for value in row.values() if value}
 
 

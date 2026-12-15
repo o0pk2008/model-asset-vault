@@ -27,7 +27,7 @@ def create_app() -> Flask:
     app.json.ensure_ascii = False
     app.json.sort_keys = False
 
-    from . import admin, ai, assets, auth, mcp, projects
+    from . import admin, ai, assets, auth, mcp, projects, tasks
     from .db import close_db
 
     app.register_blueprint(auth.bp)
@@ -35,6 +35,7 @@ def create_app() -> Flask:
     app.register_blueprint(admin.bp)
     app.register_blueprint(projects.bp)
     app.register_blueprint(ai.bp)
+    app.register_blueprint(tasks.bp)
     app.register_blueprint(mcp.bp)
     app.teardown_appcontext(close_db)
 
