@@ -121,6 +121,7 @@ I18N.extend({
     "adm.users.create": "创建",
     "adm.users.created": "用户已创建",
     "adm.users.colUser": "用户",
+    "adm.users.colAccount": "登录账号",
     "adm.users.colStatus": "角色 / 状态",
     "adm.users.colLogin": "最近登录",
     "adm.users.initialPassword": "初始密码",
@@ -340,6 +341,7 @@ I18N.extend({
     "adm.users.create": "Create",
     "adm.users.created": "User created",
     "adm.users.colUser": "User",
+    "adm.users.colAccount": "Login account",
     "adm.users.colStatus": "Role / status",
     "adm.users.colLogin": "Last sign-in",
     "adm.users.initialPassword": "Initial password",
@@ -904,7 +906,8 @@ function renderUsers() {
     actions.push(["reset", t("adm.users.resetPwd"), "btn-mini"]);
     if (!isMe) actions.push(["delete", t("adm.users.delete"), "btn-mini btn-danger-text"]);
     return `<tr>
-      <td><strong>${escapeHtml(user.display_name)}</strong>${isMe ? `<span class="muted">${t("adm.users.you")}</span>` : ""}<div class="muted">@${escapeHtml(user.username)} · ${escapeHtml(user.created_at || "")}</div></td>
+      <td><strong>${escapeHtml(user.display_name)}</strong>${isMe ? `<span class="muted">${t("adm.users.you")}</span>` : ""}<div class="muted">${escapeHtml(user.created_at || "")}</div></td>
+      <td><div class="account-cell"><code>${escapeHtml(user.username)}</code><button type="button" class="btn btn-mini" data-act="copyAccount" data-id="${user.id}">${t("adm.ai.copy")}</button></div></td>
       <td>${pills}</td>
       <td>${permSwitch(user, "create")}</td>
       <td>${permSwitch(user, "edit")}</td>
@@ -915,7 +918,7 @@ function renderUsers() {
         .join("")}</div></td>
     </tr>`;
   });
-  $("#userTable").innerHTML = rows.length ? rows.join("") : `<tr><td colspan="7" class="empty">${t("adm.users.empty")}</td></tr>`;
+  $("#userTable").innerHTML = rows.length ? rows.join("") : `<tr><td colspan="8" class="empty">${t("adm.users.empty")}</td></tr>`;
 }
 
 async function patchUser(id, data) {
@@ -943,6 +946,10 @@ async function handleUserAction(event) {
   const user = state.users.find((u) => u.id === id);
   if (!user) return;
   const act = button.dataset.act;
+  if (act === "copyAccount") {
+    await copyText(button.previousElementSibling);
+    return;
+  }
   await guard(button, async () => {
     if (act === "approve" || act === "enable") await patchUser(id, { status: "active" });
     if (act === "disable") await patchUser(id, { status: "disabled" });

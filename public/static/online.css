@@ -130,6 +130,8 @@ body.booting .app-shell, body.booting .admin-shell { visibility: hidden; }
 .admin-table td { padding: 11px 12px; border-bottom: 1px solid var(--line); vertical-align: middle; }
 .admin-table tr:last-child td { border-bottom: none; }
 .admin-table .muted { color: var(--muted); font-size: 12px; }
+.account-cell { display: flex; align-items: center; gap: 8px; white-space: nowrap; }
+.account-cell code { font-size: 13px; user-select: all; }
 .admin-table .empty { text-align: center; color: var(--muted); padding: 28px; }
 .pill {
   display: inline-flex; align-items: center; height: 22px; padding: 0 9px; border-radius: 999px;
